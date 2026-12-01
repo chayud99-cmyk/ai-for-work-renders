@@ -58,14 +58,11 @@ jobs:
       - name: Install ffmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.57.0-${{ runner.os }}
+      - name: Install Playwright system deps
+        run: sudo npx --yes playwright@1.57.0 install-deps chromium
 
-      - name: Install Playwright Chromium + system deps
-        run: npx --yes playwright@1.57.0 install --with-deps chromium
+      - name: Install Playwright Chromium
+        run: npx --yes playwright@1.57.0 install chromium || npx --yes playwright@1.57.0 install chromium
 
       - name: Install render deps (pinned)
         run: npm ci
