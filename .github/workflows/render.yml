@@ -1,0 +1,116 @@
+# Render a HyperFrames scene to MP4 on a free GitHub runner.
+#
+# Primary trigger: Actions tab -> "Render video" -> Run workflow,
+# pick the scene folder, fps and output name, then download the mp4
+# artifact. A push that touches scenes/** or this file also renders
+# the default test scene (smoke test that the pipeline is healthy).
+# No secrets, no API keys, no paid services anywhere in this repo.
+
+name: Render video
+
+on:
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: "Scene folder in the repo (e.g. scenes/test)"
+        required: true
+        default: "scenes/test"
+        type: string
+      fps:
+        description: "Frame rate"
+        required: true
+        default: "60"
+        type: string
+      output_name:
+        description: "Output file name (without extension)"
+        required: true
+        default: "render"
+        type: string
+  push:
+    paths:
+      - "scenes/**"
+      - ".github/workflows/render.yml"
+
+env:
+  SCENE: ${{ inputs.scene || 'scenes/test' }}
+  FPS: ${{ inputs.fps || '60' }}
+  OUTPUT_NAME: ${{ inputs.output_name || 'render' }}
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.57.0-${{ runner.os }}
+
+      - name: Install Playwright Chromium + system deps
+        run: npx --yes playwright@1.57.0 install --with-deps chromium
+
+      - name: Install render deps (pinned)
+        run: npm ci
+
+      - name: Build scene (if it ships build.py)
+        working-directory: ${{ env.SCENE }}
+        run: |
+          if [ -f build.py ]; then python3 build.py; fi
+
+      - name: Ensure GSAP is vendored in the scene
+        run: |
+          if [ ! -f "$SCENE/assets/gsap.min.js" ]; then
+            mkdir -p "$SCENE/assets"
+            cp node_modules/gsap/dist/gsap.min.js "$SCENE/assets/gsap.min.js"
+          fi
+
+      - name: Render
+        run: |
+          mkdir -p renders
+          START=$(date +%s)
+          ./node_modules/.bin/hyperframes render "$SCENE" --fps "$FPS" --output "renders/${OUTPUT_NAME}.mp4"
+          echo "RENDER_SECONDS=$(( $(date +%s) - START ))" >> "$GITHUB_ENV"
+
+      - name: Verify + write render report
+        run: |
+          ffprobe -v error \
+            -show_entries format=duration,size,bit_rate \
+            -show_entries stream=codec_name,width,height,r_frame_rate,avg_frame_rate \
+            -of default=noprint_wrappers=1 "renders/${OUTPUT_NAME}.mp4" | tee renders/render-report.txt
+          {
+            echo "scene=$SCENE"
+            echo "fps=$FPS"
+            echo "output=renders/${OUTPUT_NAME}.mp4"
+            echo "render_seconds=${RENDER_SECONDS:-unknown}"
+            echo "file_bytes=$(stat -c%s "renders/${OUTPUT_NAME}.mp4")"
+            echo "sha256=$(sha256sum "renders/${OUTPUT_NAME}.mp4" | cut -d' ' -f1)"
+          } >> renders/render-report.txt
+          cat renders/render-report.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload mp4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.OUTPUT_NAME }}
+          path: |
+            renders/${{ env.OUTPUT_NAME }}.mp4
+            renders/render-report.txt
+          retention-days: 30
+          if-no-files-found: error
