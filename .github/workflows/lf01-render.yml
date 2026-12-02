@@ -2,7 +2,9 @@
 # Trigger: Actions tab -> "LF01 beat render" -> Run workflow, or push to lf01/**.
 # Each job renders ONE beat from lf01/images + lf01/render_beat.py and uploads the
 # segment mp4 as an artifact. No secrets, no API keys, no paid services.
-# Beats 0-12 are already rendered locally on the VM; this matrix covers 13-40.
+# Beats 0-8 are rendered locally on the VM; this matrix covers 9-40.
+# (9-12 re-rendered on GitHub for the fixed chart-title layout, 2026-12-03:
+# title was hidden behind the TEKS pill at y=150; moved to y=190, bars to y=240.)
 name: LF01 beat render
 
 on:
@@ -18,10 +20,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        beat: [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
+        beat: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Download LF01 images from Google Drive
+        run: |
+          mkdir -p lf01/images
+          cd lf01/images
+          curl -sSL "https://drive.google.com/uc?id=1KWHme1lMc-n2Mul3JuGGGgi883llZgjy&export=download" -o IMG-01.png
+          curl -sSL "https://drive.google.com/uc?id=1iG4AV3vsXLTjTKbL_6bas7HYIsAFhlKV&export=download" -o IMG-02.png
+          curl -sSL "https://drive.google.com/uc?id=1fuCuvNn_ECl0vBfeCsEyrWbsT1BxGvxs&export=download" -o IMG-03.png
+          curl -sSL "https://drive.google.com/uc?id=1l1qNPQhlu27BIKuFIm9T9ynUf7J6twPP&export=download" -o IMG-04.png
+          curl -sSL "https://drive.google.com/uc?id=1L5BD43Hdm8oMJpTp3hzVzrgWSR9_7j6A&export=download" -o IMG-05.png
+          curl -sSL "https://drive.google.com/uc?id=1K9-_--BLlUqJ1D7WKFyXKHjVo2kYQ_0z&export=download" -o IMG-06.png
+          curl -sSL "https://drive.google.com/uc?id=1iXUodZGSPg_X1IvdeiEWxSx7LaNxqpog&export=download" -o IMG-07.png
+          curl -sSL "https://drive.google.com/uc?id=1q7tID9YUmrY8LOBRFmpw7p0oKAhCZ8-Z&export=download" -o IMG-08.png
+          curl -sSL "https://drive.google.com/uc?id=1MTPckp6iUfoMEBuAd5crVeyoQxhV2JkI&export=download" -o IMG-09.png
+          curl -sSL "https://drive.google.com/uc?id=15X5lw3S9_JxHiuVpoa3i0RCaMHu9EKQA&export=download" -o IMG-10.png
+          curl -sSL "https://drive.google.com/uc?id=1Dkc_m8NNq0YDd_EdjS2TckUUd7GdjPpt&export=download" -o IMG-11.png
+          curl -sSL "https://drive.google.com/uc?id=1vwGLGbW9nQQm0rwiX8U9JnvNpRZXy0et&export=download" -o IMG-12.png
+          curl -sSL "https://drive.google.com/uc?id=1GFwePO6BKODjeeWU0IppxKzC4m7qrFxA&export=download" -o IMG-13.png
+          curl -sSL "https://drive.google.com/uc?id=18ItcekhcomN8cjVfUDgLU1iqKr2MdAFd&export=download" -o IMG-14.png
+          curl -sSL "https://drive.google.com/uc?id=1m1U2AV53EC7cskVx70rHEXGnKNXZyVC8&export=download" -o IMG-15.png
+          curl -sSL "https://drive.google.com/uc?id=1is-xdfyELuYOModCU56I8fnGmznG49cO&export=download" -o IMG-16.png
+          curl -sSL "https://drive.google.com/uc?id=1q6WnYoRQwKVjkBIVU59aOI6h-fMsrhk_&export=download" -o IMG-17.png
+          curl -sSL "https://drive.google.com/uc?id=1JUXzljfzO3XJu0wzyCFYI6fPewvvSbkF&export=download" -o IMG-18.png
+          curl -sSL "https://drive.google.com/uc?id=1pCCxYUyp76Tbzf78oXkH8xWwd3wT7JUC&export=download" -o IMG-19.png
+          # fail the job if any download is not a real PNG (e.g. an HTML error page)
+          for f in IMG-*.png; do file "$f" | grep -q "PNG image data" || { echo "BAD DOWNLOAD: $f"; exit 1; }; done
+          ls -la
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v5
