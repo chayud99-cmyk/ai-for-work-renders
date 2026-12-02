@@ -1,0 +1,46 @@
+# Render PhysicAI LF01 beats (PIL + ffmpeg) on free GitHub runners, one job per beat.
+# Trigger: Actions tab -> "LF01 beat render" -> Run workflow, or push to lf01/**.
+# Each job renders ONE beat from lf01/images + lf01/render_beat.py and uploads the
+# segment mp4 as an artifact. No secrets, no API keys, no paid services.
+# Beats 0-12 are already rendered locally on the VM; this matrix covers 13-40.
+name: LF01 beat render
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "lf01/**"
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        beat: [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg + Noto fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core
+
+      - name: Install Pillow
+        run: pip install pillow
+
+      - name: Render beat
+        run: python3 lf01/render_beat.py ${{ matrix.beat }}
+
+      - name: Upload segment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf01-beat-${{ matrix.beat }}
+          path: lf01/segments/*.mp4
+          retention-days: 30
+          if-no-files-found: error
