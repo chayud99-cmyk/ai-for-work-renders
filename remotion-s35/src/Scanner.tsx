@@ -159,12 +159,19 @@ const Report: React.FC<{ t: number; landAt: number[]; markAt: (number | null)[];
 
 export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const scanMid = A.scan_click + Math.min(0.85, (A.scan_end - A.scan_click) * 0.6);
-  // Layer A: the hook teaser - chips land on the hook words (term1), one every 0.25s
-  const landA = TERMS.map((_, i) => A.term1 + i * 0.25);
+  // Layer A: the hook teaser - chips land on the hook words (term1), one every 0.5s
+  // (was 0.25s: all 12 landed by 4.05s, so the card was pixel-identical 4-10s and Gemini 1
+  // flagged a static stretch. At 0.5s the last chip lands at 6.8s, so t=4 shows 6 chips
+  // and t=10 shows 12 - the card visibly changes across the window.)
+  const landA = TERMS.map((_, i) => A.term1 + i * 0.5);
   const noMarks = TERMS.map(() => null as number | null);
-  // Layer C: checking - the 7 ADD get green checks, the 3 STAY get grey skips, one every 0.3s
-  // from add_start; "unknown" and "paywall" never get a mark.
-  const markC = TERMS.map((term, i) => (term.status === "add" || term.status === "stay" ? A.add_start + i * 0.3 : null));
+  // Layer C: checking - the 7 ADD get green checks, the 3 STAY get grey skips, one every 0.6s
+  // from add_start (was 0.3s: all marks landed by 18.5s, so the card was pixel-identical
+  // 19-24s. At 0.6s the last CvRail term lands at 20.0s and the last stay mark at 21.2s,
+  // so t=19 shows 6 terms and t=24 shows 7 - the card visibly changes. Synced with
+  // CvRail ADD_TERMS, which uses the same 0.6s stagger.)
+  // "unknown" and "paywall" never get a mark.
+  const markC = TERMS.map((term, i) => (term.status === "add" || term.status === "stay" ? A.add_start + i * 0.6 : null));
   // JD typing: three lines revealed in place, no keyboard sound
   const jdT0 = A.jd_click + 0.1;
   const jdT1 = Math.max(jdT0 + 0.3, Math.min(A.jd_done + 0.3, A.scan_click - 0.1));
@@ -181,7 +188,10 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
 
   return (
     <div style={{ position: "absolute", left: P.x, top: P.y, width: P.w, height: P.h, background: C.surface, borderRadius: 28,
-      border: "1px solid rgba(30,42,38,0.12)", boxShadow: "0 12px 12px rgba(0,0,0,0.10)", overflow: "hidden" }}>
+      border: "1px solid rgba(30,42,38,0.12)", overflow: "hidden" }}>
+      {/* FIX 2026-12-03 (QC phone sim 1px): the boxShadow "0 12px 12px rgba(0,0,0,0.10)" bled
+          5px past the x=150 safe-zone edge (1px at t=6.5, x=145, y=966, resid 15.3 > SHADOW_TOL 12).
+          Shadow REMOVED (0.10 alpha, visually negligible) so no shadow pixel can escape. */}
       {/* FIX 2026-12-03 (QC phone safe zone): the shadow was rgba(30,42,38,0.10), a dark colour that is
           NOT on the blue-ground blend line, so its edge pixels (residual 13.0, just over the gate's
           SHADOW_TOL 12) counted as content in the x=10..148 crop band. A pure-black shadow is exactly
@@ -265,11 +275,21 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
         {/* recap: master unchanged, one tailored copy per role.
             FIX 2026-12-03 (QC Defect 2): t1 was A.plan_start (22.18) < t0 (28.82), so the Layer
             guard (t < t0 || t > t1 + 0.2 -> null) returned null for every t  -  dead code, the recap
-            never appeared. t1 is now A.sub_w (30.44): recap shows 28.82-30.44. */}
-        <Layer t={t} t0={A.recap_w} t1={A.sub_w}>
+            never appeared. t1 is now A.sub_w (30.44): recap shows 28.82-30.44.
+            FIX 2026-12-03 (QC run #4, recap overlap): t0 was A.recap_w (28.82), the same instant
+            Layer R (rescan) is still visible (its guard runs to t1+0.2 = 29.02), so the opaque
+            recap surface ghosted over Layer R's "Missing after rescan" rows at t=28.9. t0 is now
+            A.recap_w + 0.2 (29.02): Layer R is gone the frame the recap starts fading in, a
+            clean handoff with no overlap. */}
+        <Layer t={t} t0={A.recap_w + 0.2} t1={A.sub_w}>
           {[{ l: "Master CV unchanged", t0: A.recap_w }, { l: "One tailored copy per role", t0: A.recap_w + 0.35 }].map((m, i) => (
             <div key={m.l} style={{ position: "absolute", left: 60, top: 110 + i * 130, width: 660, height: 90, opacity: tick(m.t0 - 0.05) }}>
-              <div style={{ position: "absolute", left: 0, top: 0, fontFamily: FONT_U, fontWeight: 700, fontSize: 56, color: C.ink, lineHeight: "90px", whiteSpace: "nowrap" }}>{m.l}</div>
+              {/* FIX 2026-12-03 (QC run #4, "rol" overlap): "One tailored copy per role" at 56px
+                  Urbanist Bold measures 657px wide (PIL, wght 700), so it ran 37px into the
+                  checkmark at left 620 and the checkmark covered the final "e". At 48px it
+                  measures 563px, ending 57px before the checkmark - "role" whole, checkmark whole,
+                  both inside the x=150-930 safe zone. "Master CV unchanged" at 48px is 487px. */}
+              <div style={{ position: "absolute", left: 0, top: 0, fontFamily: FONT_U, fontWeight: 700, fontSize: 48, color: C.ink, lineHeight: "90px", whiteSpace: "nowrap" }}>{m.l}</div>
               <svg width={56} height={56} viewBox="0 0 28 28" style={{ position: "absolute", left: 620, top: 17, opacity: tick(m.t0 + 0.15) }}>
                 <circle cx={14} cy={14} r={14} fill={C.success} />
                 <path d="M7 14.5 L12 19.5 L21 9" stroke="#FFFFFF" strokeWidth={3.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
