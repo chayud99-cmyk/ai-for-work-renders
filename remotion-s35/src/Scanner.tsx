@@ -71,6 +71,15 @@ const Check: React.FC<{ ok: boolean }> = ({ ok }) => (
   </svg>
 );
 
+// Pending mark: a hollow circle outline, the "not yet checked" state, so a still frame
+// reads the checking as IN PROGRESS (landed checks + pending circles) instead of a
+// finished checklist. Fades out as the green check / grey skip lands.
+const Pending: React.FC = () => (
+  <svg width={28} height={28} viewBox="0 0 28 28" style={{ flex: "none" }}>
+    <circle cx={14} cy={14} r={12} fill="none" stroke={C.lineStrong} strokeWidth={2.5} />
+  </svg>
+);
+
 const Layer: React.FC<{ t: number; t0: number; t1: number; instant?: boolean; children: React.ReactNode }> = ({ t, t0, t1, instant, children }) => {
   if (t < t0 || t > t1 + 0.2) return null;
   const op = instant ? 1 : ramp(t, t0, 0.2);
@@ -97,11 +106,13 @@ const Btn: React.FC<{ x: number; y: number; w: number; h: number; fill: string; 
 // (Layer A: hook_five, a mid-hook beat; Layers B/C: visible immediately). rescanBtn: show the "Scan again" button (Layer B).
 const Report: React.FC<{ t: number; landAt: number[]; markAt: (number | null)[]; softAt: number; rescanBtn?: boolean; numOp?: number }> = ({ t, landAt, markAt, softAt, rescanBtn, numOp }) => (
   <>
-    {/* FIX 2026-12-03 (QC Defect 3, big-beat gap): the proof numbers were fully visible at frame 0,
-        so t=0->1 had only the line-2 + sub fade-ins (1.46, not a big beat) and the first big beat
-        stayed at t=9->10 (9s run, gate allows max 6s). Layer A now fades the proof block in over
-        0.15-0.55s (numOp), adding ~2.4 motion at s=1 (line 2 + sub + breathing + numbers = ~4.1, a
-        big beat). The numbers are fully visible by 0.55s, inside the "proof by t=1s" template rule.
+    {/* FIX 2026-12-03 (QC run #5, frame 0 empty of proof): the proof block used to fade in from
+        0 over 0.15-0.55s (numOp, added in fix loop #1 for the s=1 big beat), so the 42%/50%
+        numbers were INVISIBLE at the literal frame n=0 (0.0% dark px in the digit region) and
+        Super VL flagged the first frame as carrying no proof. The fade now starts from a 0.75
+        floor instead of 0: the numbers are clearly visible (dark, ~92 gray on cream) at frame 0
+        AND the 0.75->1.0 settle still contributes to the s=1 motion. Removing the fade entirely
+        (numOp=1) was measured first: s=0->1 dropped to 2.04 (bar 2.0, margin 0.04), too thin.
         Layers B/C pass no numOp (default 1, fully visible on arrival). */}
     <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", opacity: numOp ?? 1 }}>
       <Lbl x={24} y={4} text="Match Rate" />
@@ -127,17 +138,31 @@ const Report: React.FC<{ t: number; landAt: number[]; markAt: (number | null)[];
       // landing flash: a chip flashes ochre when it lands so each arrival is a VISIBLE beat in a still frame
       const flash = ramp(t, landAt[i], 0.1) * (1 - ramp(t, landAt[i] + 0.2, 0.6));
       const mark = markAt[i] === null ? null : ramp(t, markAt[i] as number, 0.15);
+      const landed = ramp(t, landAt[i], 0.2);
+      // FIX 2026-12-03 (QC run #5, mock reads as finished results): a chip used to be
+      // invisible until it landed, so a still mid-process showed only the landed chips and
+      // read as a finished list. Each chip now has a GHOST SLOT (dashed outline, visible
+      // until it lands) so any still reads as "filling up": landed chips + waiting slots.
+      // In the checking layer the mark is likewise a PENDING hollow circle until the green
+      // check / grey skip lands, so a still reads as "checking in progress".
+      const hasMark = markAt[i] !== null && term.status !== "unknown" && term.status !== "paywall";
       return (
-        <div key={term.label} style={{ position: "absolute", left: x, top: y, width: 370, height: 38, opacity: ramp(t, landAt[i], 0.2) }}>
-          <div style={{ position: "absolute", inset: 0, borderRadius: 19, background: C.ochre, opacity: flash * 0.4 }} />
-          <div style={{ position: "absolute", inset: 0, borderRadius: 19, background: term.status === "paywall" ? C.bg : C.lineSoft, border: `2px solid ${term.status === "paywall" ? C.lineStrong : C.lineSoft}`, boxSizing: "border-box" }} />
-          <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 16, paddingRight: 10 }}>
-            <div style={{ flex: 1, fontFamily: FONT_U, fontWeight: 600, fontSize: 24, color: term.status === "paywall" ? C.muted : C.ink, whiteSpace: "nowrap", overflow: "hidden" }}>
-              {term.label}
+        <div key={term.label} style={{ position: "absolute", left: x, top: y, width: 370, height: 38 }}>
+          <div style={{ position: "absolute", inset: 0, borderRadius: 19, border: `2px dashed ${C.lineStrong}`, boxSizing: "border-box", opacity: (1 - landed) * 0.5 }} />
+          <div style={{ position: "absolute", inset: 0, opacity: landed }}>
+            <div style={{ position: "absolute", inset: 0, borderRadius: 19, background: C.ochre, opacity: flash * 0.4 }} />
+            <div style={{ position: "absolute", inset: 0, borderRadius: 19, background: term.status === "paywall" ? C.bg : C.lineSoft, border: `2px solid ${term.status === "paywall" ? C.lineStrong : C.lineSoft}`, boxSizing: "border-box" }} />
+            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 16, paddingRight: 10 }}>
+              <div style={{ flex: 1, fontFamily: FONT_U, fontWeight: 600, fontSize: 24, color: term.status === "paywall" ? C.muted : C.ink, whiteSpace: "nowrap", overflow: "hidden" }}>
+                {term.label}
+              </div>
+              {hasMark ? (
+                <div style={{ position: "relative", width: 28, height: 28, flex: "none" }}>
+                  <div style={{ position: "absolute", inset: 0, opacity: (1 - (mark ?? 0)) * 0.6 }}><Pending /></div>
+                  <div style={{ position: "absolute", inset: 0, opacity: mark ?? 0 }}><Check ok={term.status === "add"} /></div>
+                </div>
+              ) : null}
             </div>
-            {mark !== null && term.status !== "unknown" && term.status !== "paywall" ? (
-              <div style={{ opacity: mark }}><Check ok={term.status === "add"} /></div>
-            ) : null}
           </div>
         </div>
       );
@@ -209,7 +234,7 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
       <div style={{ position: "absolute", left: 0, top: L.titleBar, width: P.w, height: BODY_H }}>
         {/* A: hook teaser (instant: frame 0 already carries the proof - 42% and 50% are final values) */}
         <Layer t={t} t0={0} t1={A.upload_w} instant>
-          <Report t={t} landAt={landA} markAt={noMarks} softAt={A.hook_five} numOp={ramp(t, 0.15, 0.4)} />
+          <Report t={t} landAt={landA} markAt={noMarks} softAt={A.hook_five} numOp={0.75 + 0.25 * ramp(t, 0.15, 0.4)} />
         </Layer>
         {/* uploader: upload -> job description -> scan */}
         <Layer t={t} t0={A.upload_w} t1={scanMid}>
@@ -309,7 +334,12 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
               // squares stagger in one by one (opacity only, no scale pop per anim.ts ZERO JITTER) so interval 28->29 has motion; fills stay synced to plan_five ("five")
               <div key={n} style={{ position: "relative", width: 112, height: 112, borderRadius: 20, background: C.bg, border: `2px solid ${C.lineStrong}`, boxSizing: "border-box", opacity: ramp(t, A.plan_start + n * 0.25, 0.2) }}>
                 <div style={{ position: "absolute", inset: 0, borderRadius: 18, background: C.ochre, opacity: sq(n) }} />
-                <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: FONT_M, fontWeight: 500, fontSize: 48, color: C.ink }}>{n + 1}</div>
+                {/* FIX 2026-12-03 (QC run #5, mock reads as finished results): the scan number
+                    used to be visible from the moment its square appeared, so a still showed five
+                    numbered boxes and read as a finished row. The number now appears WITH the
+                    ochre fill (sq), so an unfilled square is an empty box: a still reads as
+                    "2 of 5 scans used", the progress in progress. */}
+                <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: FONT_M, fontWeight: 500, fontSize: 48, color: C.ink, opacity: sq(n) }}>{n + 1}</div>
               </div>
             ))}
           </div>
