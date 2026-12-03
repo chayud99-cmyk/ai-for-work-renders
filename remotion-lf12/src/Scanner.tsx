@@ -220,7 +220,35 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const sub = t >= A.sub_w && t < A.next_start;
   const rescanEnd = A.rescan_click + 0.8;
   const scanMid = A.run_click + 1.2;
-  const stepLands = [0, 1, 2, 3, 4, 5].map((i) => A.term1 + i * 0.7);
+  // Fix loop #2 (2026-12-03): the 6 step chips are solid from t=0. They used to
+  // land at term1 + i*0.7 (1.98-5.48s), so frame 0 showed 6 empty dashed ghost
+  // slots and Super VL called the central card "empty" (Panel run #2 Defect 1).
+  // A land time of -1.0 means ramp() is already 1 at t=0 (landed) and the
+  // landing flash has already run out, so the chips are simply present.
+  // The numbers + Hard/Soft line below also get a 0.75 opacity floor (they
+  // used to fade in 0.75-1.0s, invisible at t=0), so 42%/50% are proof at
+  // frame 0 (closes Super VL run #1 Defect 1, 42% absent at t=0).
+  const stepLands = [0, 1, 2, 3, 4, 5].map(() => -1.0);
+  // Fix loop #2: intro big beats 13-25s. qc_frame1fps on the re-render found a
+  // 13s gap (s=14-26, bar 12s); the hook layer is static there (pair cards
+  // landed at 12.56s, the FROZEN stamp is a small 116x36 badge). Three
+  // narration-tied ochre washes break the gap (same pattern as the Defect B
+  // row wash). Rise 0.1s / hold 0.6s / fade 1.2s; each t0 sits mid-interval so
+  // the full rise lands inside one 1s frame interval (one big beat each).
+  // Fix loop #2 (continued): the early window s=0-11 lost its big beats when
+  // the numbers got a 0.75 floor and the chips went solid at t=0 (local stills:
+  // s=0 motion fell 2.89 -> 0.66, longest run 12s at the start). Two more
+  // narration-tied washes restore early beats without touching frame 0.
+  const numWashT0 = 1.5; // hook proof numbers, "6 keyword fixes moving your Match Rate"
+  const numWash = ramp(t, numWashT0, 0.1) * (1 - ramp(t, numWashT0 + 0.6, 1.2));
+  const chipWashEarlyT0 = 6.5; // "Jobscan actually shows which edits matter" - the 6 edits
+  const chipWashEarly = ramp(t, chipWashEarlyT0, 0.1) * (1 - ramp(t, chipWashEarlyT0 + 0.6, 1.2));
+  const pairWashT0 = 16.5; // "surfaces the mismatches" (word 39 starts 15.98s)
+  const pairWash = ramp(t, pairWashT0, 0.1) * (1 - ramp(t, pairWashT0 + 0.6, 1.2));
+  const chipWashT0 = 19.5; // "test wording tweaks, then measure again" (17.44-19.84s)
+  const chipWash = ramp(t, chipWashT0, 0.1) * (1 - ramp(t, chipWashT0 + 0.6, 1.2));
+  const vacWashT0 = A.frozen_w + 0.14; // "Hold the vacancy frozen" (frozen_w 20.36) -> 20.5
+  const vacWash = ramp(t, vacWashT0, 0.1) * (1 - ramp(t, vacWashT0 + 0.6, 1.2));
 
   return (
     <>
@@ -232,13 +260,16 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
         {/* ---- LAYER H (0..runs_w): the hook: final numbers + 6 step chips + pair cards ---- */}
         {hook && (
           <Layer t={t} t0={0} t1={A.runs_w} instant>
-            <div style={{ position: "absolute", left: 0, top: L.titleBar, width: P.w, height: BODY_H, opacity: ramp(t, 0.75, 0.25) }}>
+            {/* Fix loop #2: numbers wash behind the proof numbers (t=1.5, interval s=1). */}
+            <div style={{ position: "absolute", left: 0, top: L.titleBar, width: P.w, height: 160, background: C.ochre, opacity: numWash * 0.6 }} />
+            {/* Fix loop #2: 0.75 floor - 42%/50% visible at t=0 (frame-0 proof). */}
+            <div style={{ position: "absolute", left: 0, top: L.titleBar, width: P.w, height: BODY_H, opacity: 0.75 + 0.25 * ramp(t, 0.75, 0.25) }}>
               <Lbl x={24} y={8} text="Match Rate" />
               <Num x={24} y={44} text="42%" />
               <Lbl x={480} y={8} text="Formatting" />
               <Num x={480} y={44} text="50%" />
             </div>
-            <div style={{ position: "absolute", left: 24, top: L.titleBar + 128, fontFamily: FONT_M, fontWeight: 500, fontSize: 26, color: C.muted, opacity: ramp(t, 0.75, 0.25) }}>
+            <div style={{ position: "absolute", left: 24, top: L.titleBar + 128, fontFamily: FONT_M, fontWeight: 500, fontSize: 26, color: C.muted, opacity: 0.75 + 0.25 * ramp(t, 0.75, 0.25) }}>
               Hard Skills 17.65% · Soft Skills 0%
             </div>
             {["Freeze the vacancy", "Run the opening scan", "Sort the gaps", "Rewrite the proof", "Rescan", "Ship the copy"].map((s, i) => {
@@ -254,6 +285,7 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
                   <div style={{ position: "absolute", inset: 0, opacity: landed }}>
                     <div style={{ position: "absolute", inset: 0, borderRadius: 32, background: C.ochre, opacity: flash * 0.4 }} />
                     <div style={{ position: "absolute", inset: 0, borderRadius: 32, background: C.lineSoft, border: `2px solid ${C.lineSoft}`, boxSizing: "border-box" }} />
+                    <div style={{ position: "absolute", inset: 0, borderRadius: 32, background: C.ochre, opacity: (chipWash + chipWashEarly) * 0.7 }} />
                     <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 28, fontFamily: FONT_U, fontWeight: 600, fontSize: 28, color: C.ink }}>
                       {i + 1} · {s}
                     </div>
@@ -271,6 +303,7 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
                   <div style={{ position: "absolute", inset: 0, borderRadius: 16, border: `2px dashed ${C.lineStrong}`, boxSizing: "border-box", opacity: (1 - landed) * 0.5 * ramp(t, A.chase_w, 0.2) }} />
                   <div style={{ position: "absolute", inset: 0, opacity: landed }}>
                     <div style={{ position: "absolute", inset: 0, borderRadius: 16, background: C.bg, border: `2px solid ${C.lineStrong}`, boxSizing: "border-box" }} />
+                    <div style={{ position: "absolute", inset: 0, borderRadius: 16, background: C.ochre, opacity: pairWash * 0.5 + (s === "Vacancy" ? vacWash * 0.5 : 0) }} />
                     <div style={{ position: "absolute", left: 24, top: 14, fontFamily: FONT_U, fontWeight: 600, fontSize: 28, color: C.ink }}>{s}</div>
                     <div style={{ position: "absolute", left: 24, top: 58, fontFamily: FONT_U, fontWeight: 500, fontSize: 24, color: C.muted }}>
                       {i === 0 ? "Alex Morgan · Administrative Assistant" : "Administrative Assistant · Yale University"}
@@ -279,9 +312,11 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
                 </div>
               );
             })}
+            {/* Fix loop #2: badge enlarged 116x36 -> 200x40 (the small stamp was the only
+                change in 20-22s, motion 1.14 - too small for a big beat). */}
             {t >= A.frozen_w && (
-              <div style={{ position: "absolute", left: 588 + 540 - 140, top: L.titleBar + 410 + 12, width: 116, height: 36, borderRadius: 18, background: C.ochre, opacity: ramp(t, A.frozen_w, 0.2),
-                display: "flex", alignItems: "center", justifyContent: "center", fontFamily: FONT_U, fontWeight: 700, fontSize: 22, color: C.ink }}>
+              <div style={{ position: "absolute", left: 588 + 540 - 24 - 200, top: L.titleBar + 410 + 12, width: 200, height: 40, borderRadius: 20, background: C.ochre, opacity: ramp(t, A.frozen_w, 0.2),
+                display: "flex", alignItems: "center", justifyContent: "center", fontFamily: FONT_U, fontWeight: 700, fontSize: 28, color: C.ink }}>
                 FROZEN
               </div>
             )}
