@@ -13,7 +13,7 @@ export const REQUIRED: string[] = [
   "rescan_w", "rescan_click", "rescan_end",
   "recap_w", "recap_end",
   "sub_w", "sub_click", "next_start",
-  "nt_jobscan", "nt_six", "nt_cv", "nt_keyword", "nt_match", "end_last",
+  "nt_jobscan", "nt_six", "nt_cv", "nt_keyword", "nt_match", "end_last", "nt_steps",
 ];
 
 // Fail-fast: reading an anchor that is not in timeline.json throws instead of returning NaN.
