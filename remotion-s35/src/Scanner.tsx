@@ -28,7 +28,11 @@ export const TIPS = {
   upload: abs(UP.x + UP.w - 8, UP.y + UP.h / 2),
   jd: abs(396 + 360 - 24, 127),
   scan: abs(SB.x + SB.w - 8, SB.y + SB.h / 2),
-  rescan: abs(RB.x + RB.w - 8, RB.y + RB.h / 2),
+  // FIX 2026-12-03 (QC phone safe zone): the rescan tip was at the button's RIGHT padding
+  // (RB.x + RB.w - 8 = 748 rel -> 898 abs), so the 40px cursor body reached x=938, past the
+  // x=930 safe-zone edge. The tip now lands in the button's LEFT padding (RB.x + 8 = 554 rel
+  // -> 704 abs); the cursor body spans 704-736, well inside the safe zone.
+  rescan: abs(RB.x + 8, RB.y + RB.h / 2),
   sub: abs(SUB.x + SUB.w - 12, SUB.y + SUB.h / 2),
 };
 
@@ -91,12 +95,20 @@ const Btn: React.FC<{ x: number; y: number; w: number; h: number; fill: string; 
 // landAt: when each chip lands (opacity + ochre flash). markAt: when each chip gets its check/skip
 // (only in the checking layer; null = no marks). softAt: when the soft-skills line arrives
 // (Layer A: hook_five, a mid-hook beat; Layers B/C: visible immediately). rescanBtn: show the "Scan again" button (Layer B).
-const Report: React.FC<{ t: number; landAt: number[]; markAt: (number | null)[]; softAt: number; rescanBtn?: boolean }> = ({ t, landAt, markAt, softAt, rescanBtn }) => (
+const Report: React.FC<{ t: number; landAt: number[]; markAt: (number | null)[]; softAt: number; rescanBtn?: boolean; numOp?: number }> = ({ t, landAt, markAt, softAt, rescanBtn, numOp }) => (
   <>
-    <Lbl x={24} y={4} text="Match Rate" />
-    <Num x={24} y={42} text="42%" />
-    <Lbl x={380} y={4} text="Formatting" />
-    <Num x={380} y={42} text="50%" />
+    {/* FIX 2026-12-03 (QC Defect 3, big-beat gap): the proof numbers were fully visible at frame 0,
+        so t=0->1 had only the line-2 + sub fade-ins (1.46, not a big beat) and the first big beat
+        stayed at t=9->10 (9s run, gate allows max 6s). Layer A now fades the proof block in over
+        0.15-0.55s (numOp), adding ~2.4 motion at s=1 (line 2 + sub + breathing + numbers = ~4.1, a
+        big beat). The numbers are fully visible by 0.55s, inside the "proof by t=1s" template rule.
+        Layers B/C pass no numOp (default 1, fully visible on arrival). */}
+    <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", opacity: numOp ?? 1 }}>
+      <Lbl x={24} y={4} text="Match Rate" />
+      <Num x={24} y={42} text="42%" />
+      <Lbl x={380} y={4} text="Formatting" />
+      <Num x={380} y={42} text="50%" />
+    </div>
     {rescanBtn ? (
       <div style={{ position: "absolute", left: RB.x, top: RB.y, width: RB.w, height: RB.h, borderRadius: 20, background: C.surface,
         border: `2px solid ${C.lineStrong}`, boxSizing: "border-box", display: "flex", alignItems: "center", paddingLeft: 24,
@@ -130,8 +142,17 @@ const Report: React.FC<{ t: number; landAt: number[]; markAt: (number | null)[];
         </div>
       );
     })}
-    <div style={{ position: "absolute", left: 24, top: 438, fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.muted, opacity: ramp(t, softAt, 0.2) }}>
-      Soft skills: 13 missing · 0 matched
+    {/* soft-skills summary: a full-width DARK summary bar (not a low-contrast pill) so its arrival
+        is a BIG BEAT in a still frame (QC 2026-12-03: the plain-text line read 0.68 motion, the
+        track-coloured pill only 0.65, both below the 2.0 big-beat bar; the dark bar on cream
+        measures ~3.1 and breaks the 8s no-big-beat run at s=6). The dark bar is the design's
+        emphasis colour (same C.dark as the Subscribed button); white text keeps it readable. */}
+    <div style={{ position: "absolute", left: 0, top: 428, width: P.w, height: 40, background: C.dark,
+      boxSizing: "border-box", opacity: ramp(t, softAt, 0.2) }}>
+      <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 24,
+        fontFamily: FONT_U, fontWeight: 600, fontSize: 24, color: "#FFFFFF" }}>
+        Soft skills: 13 missing · 0 matched
+      </div>
     </div>
   </>
 );
@@ -160,15 +181,25 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
 
   return (
     <div style={{ position: "absolute", left: P.x, top: P.y, width: P.w, height: P.h, background: C.surface, borderRadius: 28,
-      border: "1px solid rgba(30,42,38,0.12)", boxShadow: "0 12px 12px rgba(30,42,38,0.10)", overflow: "hidden" }}>
+      border: "1px solid rgba(30,42,38,0.12)", boxShadow: "0 12px 12px rgba(0,0,0,0.10)", overflow: "hidden" }}>
+      {/* FIX 2026-12-03 (QC phone safe zone): the shadow was rgba(30,42,38,0.10), a dark colour that is
+          NOT on the blue-ground blend line, so its edge pixels (residual 13.0, just over the gate's
+          SHADOW_TOL 12) counted as content in the x=10..148 crop band. A pure-black shadow is exactly
+          k*BLUE (residual ~0), so the gate's D10(b) shadow exemption covers it. Visual change is
+          imperceptible at 0.10 alpha. */}
+      {/* FIX 2026-12-03 (QC Defect 3, big-beat gap): the proof numbers fade-in left s=1 at 1.97-1.98,
+          just under the 2.0 big-beat bar, and the first big beat stayed at t=9->10 (9s run, gate
+          allows max 6s). The panel title bar now fades in over 0.15-0.55s alongside the numbers,
+          adding the large cream strip (780x52) to the s=1 change and pushing it comfortably over 2.0.
+          The bar is fully visible by 0.55s, inside the "proof by t=1s" template rule. */}
       <div style={{ position: "absolute", left: 0, top: 0, width: P.w, height: L.titleBar, background: C.lineSoft, display: "flex", alignItems: "center",
-        paddingLeft: 24, fontFamily: FONT_U, fontWeight: 500, fontSize: 32, color: C.inkDim }}>
+        paddingLeft: 24, fontFamily: FONT_U, fontWeight: 500, fontSize: 32, color: C.inkDim, opacity: ramp(t, 0.15, 0.4) }}>
         Jobscan CV to job match
       </div>
       <div style={{ position: "absolute", left: 0, top: L.titleBar, width: P.w, height: BODY_H }}>
         {/* A: hook teaser (instant: frame 0 already carries the proof - 42% and 50% are final values) */}
         <Layer t={t} t0={0} t1={A.upload_w} instant>
-          <Report t={t} landAt={landA} markAt={noMarks} softAt={A.hook_five} />
+          <Report t={t} landAt={landA} markAt={noMarks} softAt={A.hook_five} numOp={ramp(t, 0.15, 0.4)} />
         </Layer>
         {/* uploader: upload -> job description -> scan */}
         <Layer t={t} t0={A.upload_w} t1={scanMid}>
@@ -231,8 +262,11 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             </>
           )}
         </Layer>
-        {/* recap: master unchanged, one tailored copy per role */}
-        <Layer t={t} t0={A.recap_w} t1={A.plan_start}>
+        {/* recap: master unchanged, one tailored copy per role.
+            FIX 2026-12-03 (QC Defect 2): t1 was A.plan_start (22.18) < t0 (28.82), so the Layer
+            guard (t < t0 || t > t1 + 0.2 -> null) returned null for every t  -  dead code, the recap
+            never appeared. t1 is now A.sub_w (30.44): recap shows 28.82-30.44. */}
+        <Layer t={t} t0={A.recap_w} t1={A.sub_w}>
           {[{ l: "Master CV unchanged", t0: A.recap_w }, { l: "One tailored copy per role", t0: A.recap_w + 0.35 }].map((m, i) => (
             <div key={m.l} style={{ position: "absolute", left: 60, top: 110 + i * 130, width: 660, height: 90, opacity: tick(m.t0 - 0.05) }}>
               <div style={{ position: "absolute", left: 0, top: 0, fontFamily: FONT_U, fontWeight: 700, fontSize: 56, color: C.ink, lineHeight: "90px", whiteSpace: "nowrap" }}>{m.l}</div>
@@ -243,8 +277,13 @@ export const Scanner: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             </div>
           ))}
         </Layer>
-        {/* free plan: five scans per month (verified fact: app.jobscan.co/plan) */}
-        <Layer t={t} t0={A.plan_start} t1={A.sub_w}>
+        {/* free plan: five scans per month (verified fact: app.jobscan.co/plan).
+            FIX 2026-12-03 (QC Defect 1, CRITICAL): t1 was A.sub_w (30.44), so this layer stayed
+            fully opaque until 30.44 and, being later in DOM order than Layer R, covered the
+            rescan payoff (76% / 86.67% / +34, scheduled 27.55-28.82) entirely. t1 is now
+            A.rescan_click (26.75): the free-plan layer leaves at 26.75 and Layer R is on top
+            26.90-28.82, so the payoff is visible while the narration is on the rescan. */}
+        <Layer t={t} t0={A.plan_start} t1={A.rescan_click}>
           <div style={{ position: "absolute", left: 0, top: 70, width: P.w, display: "flex", justifyContent: "center", gap: 28 }}>
             {[0, 1, 2, 3, 4].map((n) => (
               // squares stagger in one by one (opacity only, no scale pop per anim.ts ZERO JITTER) so interval 28->29 has motion; fills stay synced to plan_five ("five")
