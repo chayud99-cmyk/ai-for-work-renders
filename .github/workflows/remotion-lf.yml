@@ -163,7 +163,7 @@ jobs:
           echo "RENDER_SECONDS=$(( $(date +%s) - START ))" >> "$GITHUB_ENV"
           # per-segment frame-count check: inclusive range => end-start+1 frames
           EXPECTED=$(( SEG_END - SEG_START + 1 ))
-          GOT=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 "out/${{ inputs.output_name }}-seg-${PADDED}.mp4")
+          GOT=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of default=noprint_wrappers=1:nokey=1 "out/${{ inputs.output_name }}-seg-${PADDED}.mp4")
           echo "segment frames: expected=$EXPECTED got=$GOT"
           [ "$GOT" = "$EXPECTED" ] || { echo "FRAME COUNT MISMATCH (timeline.json duration_s*fps != composition durationInFrames?)"; exit 1; }
 
@@ -207,7 +207,7 @@ jobs:
           cat concat_list.txt
           ffmpeg -y -f concat -safe 0 -i concat_list.txt -c copy "out/${{ inputs.output_name }}-remotion-novideo.mp4"
           # verify: frame count must equal total_frames
-          GOT=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 "out/${{ inputs.output_name }}-remotion-novideo.mp4")
+          GOT=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of default=noprint_wrappers=1:nokey=1 "out/${{ inputs.output_name }}-remotion-novideo.mp4")
           echo "final frames: expected=${{ needs.setup.outputs.total_frames }} got=$GOT"
           [ "$GOT" = "${{ needs.setup.outputs.total_frames }}" ] || { echo "FINAL FRAME COUNT MISMATCH"; exit 1; }
           ffprobe -v error -show_entries stream=width,height,r_frame_rate,codec_name -show_entries format=duration,size,bit_rate -of default=nw=1 "out/${{ inputs.output_name }}-remotion-novideo.mp4" | tee render-report.txt
