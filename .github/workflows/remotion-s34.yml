@@ -1,0 +1,95 @@
+# Render a Remotion project (video-only) on a free GitHub runner.
+#
+# Parallel with the VM: the runner renders the Remotion video; the VM then
+# muxes narration + SFX + burns subtitles (finish script) and runs QC.
+# No secrets, no API keys, no paid services anywhere in this repo.
+#
+# Test target: S34 (Jobscan ATS CV Format), 1080x1920 30fps, 1239 frames.
+# Reuse for other shorts: push the project under remotion-<slug>/, then run
+# this workflow with project=remotion-<slug> and composition=<id>.
+# Long-form (LF12) later: same workflow per segment with --frames ranges,
+# then one concat job (not built yet).
+name: Remotion render
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Project folder in the repo (e.g. remotion-s34)"
+        required: true
+        default: "remotion-s34"
+        type: string
+      composition:
+        description: "Remotion composition id"
+        required: true
+        default: "S34"
+        type: string
+      output_name:
+        description: "Output file name (without extension)"
+        required: true
+        default: "s34"
+        type: string
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ${{ inputs.project }}/package-lock.json
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Playwright system deps
+        run: sudo npx --yes playwright@1.57.0 install-deps chromium
+
+      - name: Install Playwright Chromium
+        run: npx --yes playwright@1.57.0 install chromium || npx --yes playwright@1.57.0 install chromium
+
+      - name: Install Playwright headless shell
+        run: npx --yes playwright@1.57.0 install chromium-headless-shell || npx --yes playwright@1.57.0 install chromium --only-shell
+
+      - name: Install project deps (pinned)
+        working-directory: ${{ inputs.project }}
+        run: npm ci
+
+      - name: Locate headless shell
+        run: |
+          BROWSER=$(find "$HOME/.cache/ms-playwright" -name "chrome-headless-shell" -type f 2>/dev/null | head -1)
+          if [ -z "$BROWSER" ]; then BROWSER=$(find "$HOME/.cache/ms-playwright" -name "chrome" -type f -path "*chrome-linux*" 2>/dev/null | head -1); fi
+          if [ -z "$BROWSER" ]; then echo "NO BROWSER FOUND"; ls "$HOME/.cache/ms-playwright"; exit 1; fi
+          echo "BROWSER=$BROWSER" >> "$GITHUB_ENV"
+          echo "browser: $BROWSER"
+
+      - name: Render (Remotion, video-only)
+        working-directory: ${{ inputs.project }}
+        run: |
+          mkdir -p out
+          START=$(date +%s)
+          npx remotion render src/index.ts "${{ inputs.composition }}" "out/${{ inputs.output_name }}-remotion-novideo.mp4" --browser-executable="$BROWSER"
+          echo "RENDER_SECONDS=$(( $(date +%s) - START ))" >> "$GITHUB_ENV"
+
+      - name: Verify + write render report
+        working-directory: ${{ inputs.project }}
+        run: |
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,codec_name -show_entries format=duration,size,bit_rate -of default=nw=1 "out/${{ inputs.output_name }}-remotion-novideo.mp4" | tee render-report.txt
+          sha256sum "out/${{ inputs.output_name }}-remotion-novideo.mp4" | tee -a render-report.txt
+          echo "RENDER_SECONDS=${RENDER_SECONDS}" | tee -a render-report.txt
+
+      - name: Upload mp4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.output_name }}
+          path: |
+            ${{ inputs.project }}/out/${{ inputs.output_name }}-remotion-novideo.mp4
+            ${{ inputs.project }}/render-report.txt
+          retention-days: 30
+          if-no-files-found: error
