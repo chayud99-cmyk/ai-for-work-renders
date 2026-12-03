@@ -187,8 +187,15 @@ const BeforeAfter: React.FC<{ t: number; A: Anch; y0?: number }> = ({ t, A, y0 =
     {METRICS.map((m, i) => {
       const y = y0 + i * 104;
       const op = ramp(t, A[m.at], 0.2);
+      // Row-appearance highlight (Defect B fix, 2026-12-03): a full-width ochre
+      // wash that holds 0.6s then fades over 1.2s, so the 1fps frame-check sees a
+      // real beat at every row landing. The fade is timed so the wash is still
+      // strong at the next integer-second frame. Opacity only, no positional
+      // motion; the row text stays on top and readable.
+      const flash = ramp(t, A[m.at], 0.1) * (1 - ramp(t, A[m.at] + 0.6, 1.2));
       return (
         <div key={m.label} style={{ position: "absolute", left: 0, top: y, width: P.w, height: 88, opacity: op }}>
+          <div style={{ position: "absolute", inset: 0, background: C.ochre, opacity: flash * 0.7 }} />
           <div style={{ position: "absolute", left: 24, top: 0, fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.muted }}>{m.label}</div>
           <div style={{ position: "absolute", left: 24, top: 32, fontFamily: FONT_M, fontWeight: 500, fontSize: 52, color: C.ink }}>{m.before}</div>
           <Arrow x={330} y={44} />

@@ -46,23 +46,28 @@ export const CvRail: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const placeholder = 1 - ramp(t, A.skills_w, 0.2);
   return (
     <div style={{ position: "absolute", left: L.rail.x, top: L.rail.y, width: L.rail.w, height: L.rail.h }}>
-      {/* Master CV - the source. One file, all experience. Static from frame 0. */}
+      {/* Master CV - the source. One file, all experience. Static from frame 0.
+          Layout fix 2026-12-03 (Defect A): the card body is only 234px tall
+          (290 minus the 56px title bar), so "One file" cannot sit at top 244 -
+          it would render past the card bottom and clip. Compact stack instead:
+          matched rows 20px on a 25px pitch (Excel bottom 202), badge at 166
+          (bottom 202), "One file" at 206 (206-230, 4px clear of both). */}
       <Card y={0} title="Master CV">
         <div style={{ position: "absolute", left: 20, top: 8, fontFamily: FONT_U, fontWeight: 700, fontSize: 32, color: C.ink }}>Alex Morgan</div>
         <div style={{ position: "absolute", left: 20, top: 46, fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.muted }}>Administrative Assistant</div>
         <div style={{ position: "absolute", left: 20, top: 88, width: 480, height: 2, background: C.lineSoft }} />
         <div style={{ position: "absolute", left: 20, top: 100, fontFamily: FONT_U, fontWeight: 500, fontSize: 24, color: C.muted }}>Already matched</div>
         {MATCHED.map((m, i) => (
-          <div key={m} style={{ position: "absolute", left: 20, top: 130 + i * 34, display: "flex", alignItems: "center", gap: 10 }}>
+          <div key={m} style={{ position: "absolute", left: 20, top: 128 + i * 25, display: "flex", alignItems: "center", gap: 10 }}>
             <Check />
-            <div style={{ fontFamily: FONT_U, fontWeight: 600, fontSize: 26, color: C.ink }}>{m}</div>
+            <div style={{ fontFamily: FONT_U, fontWeight: 600, fontSize: 20, color: C.ink }}>{m}</div>
           </div>
         ))}
-        <div style={{ position: "absolute", left: 20, top: 208, fontFamily: FONT_M, fontWeight: 500, fontSize: 20, color: C.muted, whiteSpace: "nowrap" }}>
+        <div style={{ position: "absolute", left: 20, top: 206, fontFamily: FONT_M, fontWeight: 500, fontSize: 20, color: C.muted, whiteSpace: "nowrap" }}>
           One file · all experience
         </div>
         {/* The pristine twin: the CV as it was before any edit (stashed at twin_w, Ch1). */}
-        <div style={{ position: "absolute", left: 268, top: 200, width: 240, height: 36, borderRadius: 18, background: C.ochre,
+        <div style={{ position: "absolute", left: 268, top: 166, width: 240, height: 36, borderRadius: 18, background: C.ochre,
           display: "flex", alignItems: "center", justifyContent: "center",
           fontFamily: FONT_U, fontWeight: 700, fontSize: 20, color: C.ink, whiteSpace: "nowrap", opacity: ramp(t, A.twin_w, 0.2) }}>
           Pristine twin saved
