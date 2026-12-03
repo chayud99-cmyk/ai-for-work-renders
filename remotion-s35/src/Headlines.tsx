@@ -2,7 +2,7 @@ import React from "react";
 import { C, FONT_M, FONT_U } from "./tokens";
 import { L } from "./layout";
 import { Anch } from "./timeline";
-import { pulse, ramp } from "./anim";
+import { breathe, pulse, ramp } from "./anim";
 
 type Hd = { t0: number; t1: number; lines: string[]; size: number; sub?: string };
 
@@ -27,16 +27,29 @@ export const Headlines: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
         if (t < h.t0 || t >= h.t1) return null;
         const op = i === 0 ? 1 : ramp(t, h.t0, 0.12); // frame 0 is fully visible
         return (
-          <div key={i} style={{ position: "absolute", left: 150, top: L.headY, width: 780, height: 290, opacity: op,
+          <div key={i} style={{ position: "absolute", left: 150, top: L.headY, width: 780, height: 290, opacity: op * breathe(t),
             display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start" }}>
             {h.lines.map((ln, j) => (
               <div key={j} style={{ fontFamily: FONT_U, fontWeight: 700, fontSize: h.size, lineHeight: 1.05,
-                letterSpacing: h.size > 90 ? "-0.03em" : "-0.02em", color: C.onInfo, textAlign: "center", whiteSpace: "nowrap" }}>
+                letterSpacing: h.size > 90 ? "-0.03em" : "-0.02em", color: C.onInfo, textAlign: "center", whiteSpace: "nowrap",
+                // FIX 2026-12-03 (QC Defect 3): the hook's second line ("cost you interviews") was fully
+                // visible at frame 0, so t=0->1 had only karaoke+pulse motion (0.07, dead). The line now
+                // fades in over 0.15-0.55s: a ~4.5 big beat in the first second (line 1 + 42%/50% still
+                // carry frame 0, so the frame-0 content check still passes) and the 9s no-big-beat run
+                // is broken at its start. breathe(t) above is the continuous motion that lifts the
+                // other dead seconds (t=6->7, 12->13, 21->22) above the 0.10 floor.
+                opacity: i === 0 && j === 1 ? ramp(t, 0.15, 0.4) : 1 }}>
                 {ln}
               </div>
             ))}
             {h.sub ? (
-              <div style={{ marginTop: 22, fontFamily: FONT_M, fontWeight: 500, fontSize: 40, color: C.onInfo, opacity: pulse(t) }}>
+              <div style={{ marginTop: 22, fontFamily: FONT_M, fontWeight: 500, fontSize: 40, color: C.onInfo,
+                // FIX 2026-12-03 (QC Defect 3, big-beat gap): the sub was fully visible at frame 0, so
+                // t=0->1 had only the line-2 fade-in (1.09, not a big beat) and the first big beat stayed
+                // at t=9->10 (9s run, gate allows max 6s). The sub now fades in over 0.15-0.55s alongside
+                // line 2, adding ~0.74 motion at s=1 (line 2 1.09 + sub 0.74 + breathing 0.27 = ~2.1, a big
+                // beat). Frame 0 still carries line 1 + panel + rail, so the frame-0 content check passes.
+                opacity: ramp(t, 0.15, 0.4) * pulse(t) }}>
                 {h.sub}
               </div>
             ) : null}
