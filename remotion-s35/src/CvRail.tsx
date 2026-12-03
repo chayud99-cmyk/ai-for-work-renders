@@ -29,7 +29,10 @@ const Check: React.FC<{ size?: number }> = ({ size = 24 }) => (
 
 const Card: React.FC<{ x: number; title: string; children: React.ReactNode }> = ({ x, title, children }) => (
   <div style={{ position: "absolute", left: x, top: 0, width: L.railCardW, height: L.rail.h, background: C.surface, borderRadius: 28,
-    border: "1px solid rgba(30,42,38,0.12)", boxShadow: "0 12px 12px rgba(0,0,0,0.10)", overflow: "hidden" }}>
+    border: "1px solid rgba(30,42,38,0.12)", overflow: "hidden" }}>
+    {/* FIX 2026-12-03 (QC phone sim): boxShadow removed - same 12px-blur bleed as the Scanner
+        panel (see Scanner.tsx); the rail cards sit on the same blue ground, so the shadow could
+        escape the x=150-930 safe zone the same way. 0.10 alpha, visually negligible. */}
     <div style={{ position: "absolute", left: 0, top: 0, width: L.railCardW, height: L.titleBar, background: C.lineSoft, display: "flex", alignItems: "center",
       paddingLeft: 20, fontFamily: FONT_U, fontWeight: 500, fontSize: 30, color: C.inkDim }}>
       {title}
@@ -63,14 +66,16 @@ export const CvRail: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
           One file · all experience
         </div>
       </Card>
-      {/* Tailored copy - starts empty, gains the 7 supported terms one by one (add_start, 0.3s apart,
-          in sync with the Scanner's green checks). Nothing is added that experience does not support. */}
+      {/* Tailored copy - starts empty, gains the 7 supported terms one by one (add_start, 0.6s apart,
+          in sync with the Scanner's green checks). Nothing is added that experience does not support.
+          (Was 0.3s: all 7 landed by 17.6s, so the card was pixel-identical 19-24s. At 0.6s the last
+          term lands at 20.0s, so t=19 shows 6 terms and t=24 shows 7.) */}
       <Card x={L.railCardW + L.railGap} title="Tailored copy v2">
         <div style={{ position: "absolute", left: 20, top: 110, width: 320, textAlign: "center", fontFamily: FONT_U, fontWeight: 500, fontSize: 26, lineHeight: 1.35, color: C.muted, opacity: placeholder }}>
           Add only terms your experience supports
         </div>
         {ADD_TERMS.map((term, i) => (
-          <div key={term} style={{ position: "absolute", left: 20, top: 12 + i * 38, display: "flex", alignItems: "center", gap: 10, opacity: ramp(t, A.add_start + i * 0.3, 0.2) }}>
+          <div key={term} style={{ position: "absolute", left: 20, top: 12 + i * 38, display: "flex", alignItems: "center", gap: 10, opacity: ramp(t, A.add_start + i * 0.6, 0.2) }}>
             <Check />
             <div style={{ fontFamily: FONT_U, fontWeight: 600, fontSize: 26, color: C.ink, whiteSpace: "nowrap" }}>{term}</div>
           </div>
