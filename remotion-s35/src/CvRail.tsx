@@ -7,7 +7,7 @@ import { ramp } from "./anim";
 // The tailored-copy rail: the master CV (source, static) next to the tailored copy (gains the 7 terms
 // your experience supports, one by one, in sync with the green checks in the Scanner).
 // Terms are the VERIFIED overlap (missing in baseline, matched in rescan, 2026-12-03).
-// The 3 baseline-matched terms (Powerpoint, Filing, Excel) are already in the master CV.
+// The 3 baseline-matched terms (PowerPoint, Filing, Excel) are already in the master CV.
 // Administrative systems is NOT added (rescan status UNKNOWN) - never claimed either way.
 const ADD_TERMS = [
   "Greets visitors",
@@ -18,7 +18,7 @@ const ADD_TERMS = [
   "Expense Reports",
   "Reconciliation",
 ];
-const MATCHED = ["Powerpoint", "Filing", "Excel"];
+const MATCHED = ["PowerPoint", "Filing", "Excel"];
 
 const Check: React.FC<{ size?: number }> = ({ size = 24 }) => (
   <svg width={size} height={size} viewBox="0 0 28 28" style={{ flex: "none" }}>
@@ -29,7 +29,7 @@ const Check: React.FC<{ size?: number }> = ({ size = 24 }) => (
 
 const Card: React.FC<{ x: number; title: string; children: React.ReactNode }> = ({ x, title, children }) => (
   <div style={{ position: "absolute", left: x, top: 0, width: L.railCardW, height: L.rail.h, background: C.surface, borderRadius: 28,
-    border: "1px solid rgba(30,42,38,0.12)", boxShadow: "0 12px 12px rgba(30,42,38,0.10)", overflow: "hidden" }}>
+    border: "1px solid rgba(30,42,38,0.12)", boxShadow: "0 12px 12px rgba(0,0,0,0.10)", overflow: "hidden" }}>
     <div style={{ position: "absolute", left: 0, top: 0, width: L.railCardW, height: L.titleBar, background: C.lineSoft, display: "flex", alignItems: "center",
       paddingLeft: 20, fontFamily: FONT_U, fontWeight: 500, fontSize: 30, color: C.inkDim }}>
       {title}
@@ -56,7 +56,10 @@ export const CvRail: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             <div style={{ fontFamily: FONT_U, fontWeight: 600, fontSize: 26, color: C.ink }}>{m}</div>
           </div>
         ))}
-        <div style={{ position: "absolute", left: 20, top: 256, fontFamily: FONT_M, fontWeight: 500, fontSize: 22, color: C.muted }}>
+        {/* FIX 2026-12-03 (QC Defect 3): this line sat at top=256 with 22px text and its
+            descenders were cut off at the card's bottom edge (overflow hidden). Moved up to
+            top=248, 20px, nowrap so it fits inside the 288px body with room to spare. */}
+        <div style={{ position: "absolute", left: 20, top: 248, fontFamily: FONT_M, fontWeight: 500, fontSize: 20, color: C.muted, whiteSpace: "nowrap" }}>
           One file · all experience
         </div>
       </Card>
