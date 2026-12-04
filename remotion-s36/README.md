@@ -1,0 +1,142 @@
+# S36 production package: Teal CV Target Title: Job Seekers Add It in 3 Steps
+
+Builder: package builder (Muse). Advance stock for Dec 8, warehouse only, DO NOT upload.
+Builder does NOT give a QC verdict. QC Panel v2.4a decides.
+
+## 0. Status (read first)
+
+- **GATE CLEAN on the production machine (2026-12-04).** `machine_gate.sh` ends "GATE CLEAN: render allowed" (0 FAIL, 0 open ASSUMPTION). `check_anchors_layers.py` exit 0 (29 anchors read, 33 keys, 8 segments t1>t0). TypeScript `tsc --noEmit` exit 0 (remotion 4.0.481).
+- TTS done (ONE Fenrir-EN call, key 1 custom.gemini, no 429): `fenrir-raw.pcm` 1,705,486 bytes → `fenrir-edited.mp3` 35.533s, 284,781 bytes, md5 112249673001563403ec09becc969a27. `words.json` 94 whisper tokens → 96 aligned script words. Timeline 35.733s, 1072 frames, 33 anchors. `subs.ass` 29 events, 96 words, 0 overlaps, check_subs SAMA PERSIS. `subs.srt` + `subs.vtt` 29 cues, 96 words. `sfx_events.json` 27 events (4 click, 23 ding), 0 keyboard.
+- No mp4 exists yet, and none was faked. The render runs on GitHub Actions (public repo, $0) - this package NEVER renders locally. The project is staged at `~/workspace/github-renders/remotion-s36/` (src + configs + timeline.json); fonts go via the browser task.
+- NOT verified here: visual render (never rendered; the GitHub artifact must be eyeballed against section 6 after download), the "Suggest Summary" label + 3 summary options (UNVERIFIED in-app labels, see D5), the exact Teal in-app screens (RAN IN THE TOOL: N).
+
+## 1. Run order (production machine)
+
+```bash
+cd ~/workspace/youtube-tools/shorts/36-en-teal-target-title
+./machine_gate.sh     # must end "GATE CLEAN" (0 FAIL, 0 open ASSUMPTION), else stop
+./tts_s36.sh          # ONE Fenrir-EN call, refuses to run twice - DONE 2026-12-04, do NOT re-run
+./finish_s36.sh       # loudnorm -16 > auto-editor > whisper > timeline/ass/sfx > anchor gate > stage + push to GitHub
+# parent: browser task uploads the 3 fonts to remotion-s36/public/fonts/ and triggers
+#   workflow 'Remotion render' (remotion-s34.yml) with project=remotion-s36, composition=S36, output_name=s36
+# then download artifact 's36' to out/short36-en-remotion-novideo.mp4, verify sha256, and run:
+./finish_s36_after_render.sh   # SFX mix > mux > numeric QC
+# then QC Panel v2.4a (section 9). Warehouse only on LOLOS. DO NOT UPLOAD (advance stock Dec 8).
+```
+
+Steps 0-5 of `finish_s36.sh` are DONE (run 2026-12-04 00:48-00:52 WIB). What remains for the coordinator: step 6 (push the staged copy - the local stage at `~/workspace/github-renders/remotion-s36/` is done, the `push_one.py` loop was NOT run), the font upload, the workflow trigger, the artifact download, and `finish_s36_after_render.sh`.
+
+## 2. Rotation self-check (vs the ledger copy, last rows S30, S34, S35)
+
+| Axis | S36 | S30 | S34 | S35 |
+|---|---|---|---|---|
+| Composition | split-screen-vertical | grid-full-bleed (diff) | split-screen-horizontal (diff) | centered-panel (diff) |
+| Ground | oxide #8C3B2F | dark #1A1712 (diff) | cream #FFF6E8 (diff) | info #2563EB (diff) |
+| Story | countdown-flip | date-to-expiry-check (diff) | problem-alert-order (diff) | assemble-sort (diff) |
+| Mock UI | Teal target-title field + AI summary generator + recruiter-skim timer | quote-calendar + formula-editor (diff) | Jobscan layout scanner + CV parse-order view (diff) | Jobscan Match Report + tailored-copy rail (diff) |
+| Hook shape | story-scene | statement (diff) | Warning (diff) | The Reveal (diff) |
+
+Anti-rep re-check on the final script (2026-12-04): Jaccard max 0.181 vs S34, LCS max 3, rotation 4/4. PASS.
+
+## 3. Fixed Template v2.3 declarations (labels exact)
+
+- `Frame 0:` Headline "Maya sent your CV / with no target title" (Urbanist 700 72px, white on oxide) + sub-line "At 8 a.m. · role unclear" + Maya's CV (name + contact, blank target-title space with ROLE UNCLEAR tag) + full skim timer + the Teal mock in its initial state (Contact Information filled, Target Titles empty). Complete at t=0; the second headline line fades in over 0.15-0.55s for the first-second beat (S35 lesson).
+- `Payoff by 5s:` The countdown-flip: the blank target-title space flips to ROLE UNCLEAR at `flip_w` 3.74s and the recruiter-skim timer starts at `timer_start` 4.82s. `build_timeline.py` FAILS the build if either lands after 5.0s. (D1: NOT the Teal field opening - the 25-word hook occupies the first 7.08s, so no field can open by 5s while narration=picture holds.)
+- `Mock shows process:` section select, field focus, role typed character by character (no keyboard sound), Save click, title lands in the CV, Suggest Summary click, Generating state, 3 options forming one by one, one option selected, unsupported claim struck in review, Save summary click, credits note. It is a faithful MOCK recreated from the Teal docs (RAN IN THE TOOL: N), NOT a real screen recording (see decisions D3-D5).
+- `Ending:` Recap = "A clear target title tells the reader the role" (title + summary highlighted in the CV) + Subscribe click on "Subscribe for the complete summary workflow" + next video named and shown on the dark end card with the hook callback line "No target title, role unclear": "Teal AI Professional Summary for Job Seekers: 6 Steps".
+
+## 4. Scene plan (every time is a whisper anchor, never a guessed second)
+
+Measured anchors (timeline.json, 35.733s, 1072 frames). `build_timeline.py` asserts story order, payoff <= 5.0s and no beat gap > 6s (longest measured gap 4.47s, next_start to end).
+
+| Anchor (time) | SHOT: Subject + Action | Cursor / SFX |
+|---|---|---|
+| t=0 .. `hook_end` 7.08 | Headline + Maya's CV (blank title space, ROLE UNCLEAR tag) + full timer + Teal initial state | ding 0.15 |
+| `flip_w` 3.74 | Blank title space flashes danger, ROLE UNCLEAR tag goes full opacity | ding |
+| `timer_start` 4.82 | Skim bar starts draining, "3 steps left" | ding |
+| `teal_open` 7.72 | Teal mock opens (Contact Information row shown) | ding |
+| `target_w` 9.42 | Target Titles section selected (row highlight) | ding |
+| `field_open` 10.46 | Target-title field takes focus (ochre ring) | ding |
+| `type_start` 12.38 .. `type_end` 14.36 | Role typed character by character, caret follows (NO sound) | ding at `type_end` |
+| `save_click` 14.51 | Cursor clicks Save | click, ding +0.35 (title lands in CV at `title_lands` 14.96) |
+| `summary_w` 15.80 | Summary section opens | ding |
+| `suggest_click` 16.92 | Cursor clicks Suggest Summary, Generating state | click |
+| `options_w` 18.02 | 3 option cards form one by one (+0.4, +0.8) | ding x3 |
+| `option_pick` 19.20 | Option 2 selected (ochre border + check); step chip 2 flips done | ding |
+| `review_w` 20.46 | Editor opens; "expert in every tool" struck at +0.3 | ding x2 |
+| `save2_click` 22.37 | Cursor clicks Save summary; cleaned summary lands in CV, step chip 3 flips done | click, ding +0.35 |
+| `credits_w` 22.80 | Dark credits bar: "Free plan: 2 AI summary credits · 1 used · 1 left" | ding |
+| `recap_w` 25.30 .. `recap_end` 28.16 | CV shown again, title + summary boxes get ochre highlight | ding |
+| `sub_w` 28.64, `sub_click` 29.14 | Cursor clicks Subscribe, button flips to Subscribed, checkmark lands +0.8 | click, ding +0.1, ding +0.8 |
+| `next_start` 31.26 .. `end_last` 35.12 | Dark end card, hook callback + "Next" + title word by word | ding, ding at `nt_teal`, ding at `nt_six` |
+
+SFX file is generated by `gen_sfx_events.py` into `sfx_events.json` (4 click + 23 ding, kinds only ding/click, 0 keyboard) and mixed by the existing `make_sfx.py`.
+
+## 5. Hard-rule compliance
+
+No still images, no text pills (status marks are drawn icons, buttons are 16-32px radius), no ScanLine, no Puddle, no decorative progress bar (the skim bar is the story device, it drains on measured anchors), no zoom, no scale pops. All content entrances are opacity or in-place clip reveals (ZERO JITTER). No moving highlight band: the title-box danger flash and the ochre focus ring are fixed outlines fading in place. Cursor is drawn only around a click, tip lands in empty button padding, then returns to PARK (860,925), the empty gap between the two panels. Subtitle is burned by ffmpeg (one line, \pos(540,1450)), not by Remotion. Palette = DESIGN.md tokens only (oxide ground #8C3B2F, surface cards, ochre accent, white headlines on oxide ~7.6:1). No channel name anywhere. No "teal.co" anywhere (machine gate greps). Result numbers are FINAL values, never count-ups (Panel lesson from S34 run 4); the only in-progress states are the "Generating…" text and the draining timer bar.
+
+## 6. QC shot list (hook frame first; for the executor to fill `template-checklist.json` from frame evidence)
+
+1. n=0 (literal first frame): headline readable (white on oxide), Maya's CV with blank title space + ROLE UNCLEAR tag, timer bar full, Teal panel with Contact Information + empty Target Titles. Not empty; conflict plus proof present at frame 0.
+2. t=3.74 and t=4.82 content crops: blank space danger flash, timer bar draining (payoff by 5s).
+3. `type_end`, `save_click`+0.5, `title_lands`: typed role in the field, Save clicked, "Administrative Assistant" in the CV title box + green check.
+4. `options_w`+0.9, `option_pick`, `review_w`+0.5: 3 option cards readable, option 2 picked (ochre border + check), "expert in every tool" struck through in danger red + "Unsupported claim removed".
+5. `save2_click`+0.5 and `credits_w`: cleaned summary in the CV + Teal panel ("Administrative Assistant with experience in calendars and scheduling."), credits bar "Free plan: 2 AI summary credits · 1 used · 1 left".
+6. `recap_w`+0.5: title + summary boxes highlighted ochre. `sub_click`+0.5, last frame: Subscribed state, end card with hook callback + title exact "Teal AI Professional Summary for Job Seekers: 6 Steps".
+7. Spellcheck list of ALL on-screen text: Maya sent your CV, with no target title, At 8 a.m. · role unclear, Open your resume, in Teal, Add the exact role, you are applying for, Generate a summary, from your resume, Review every claim, before saving, Free Teal includes, two AI summary credits, A clear target title, tells the reader the role, Subscribe for the, complete summary workflow, Maya, CV, sent 8 a.m., RECRUITER SKIM, steps left, TITLE FOUND, Add title, Draft summary, Review + save, TARGET TITLE, No target title, ROLE UNCLEAR, Administrative Assistant, PROFESSIONAL SUMMARY, No summary yet, Teal Resume Builder, tealhq.com, Contact Information, Maya · maya@email.com, Target Titles, Add a target title, Order: Contact Information, Target Titles, Professional Summary, Save, Saved, Suggest Summary, Generating…, Choose a summary, Detail-oriented Administrative Assistant skilled in records, filing, and Microsoft Office, Review the summary, expert in every tool, Unsupported claim removed, Save summary, Free plan: 2 AI summary credits · 1 used · 1 left, Subscribe, Subscribed, No target title, role unclear, Next, Teal AI Professional Summary for Job Seekers: 6 Steps.
+8. Numbers: 8 a.m., 3 steps, 2 AI summary credits (1 used, 1 left), 3 options, 1 title, 6 Steps. No other numbers are claimed. The timer carries no seconds claim.
+9. Cursor parking: tip never on a word. Check the click frames (Save 14.51, Suggest Summary 16.92, Save summary 22.37, Subscribe 29.14).
+
+## 6b. SEO package items (C1/C4)
+
+- Upload filename: `short36-en-teal-target-title.mp4` (set in `finish_s36.sh`). Muse may rename to the hyphenated headline phrase at upload.
+- Spoken query in the first 5 s: the hook names Teal + the target-title problem, but the exact phrase "Teal CV target title job seekers" is NOT spoken verbatim (the title carries it). Title "Teal CV Target Title: Job Seekers Add It in 3 Steps". On-screen phrase in the first 3 s: "Maya sent your CV with no target title".
+- Final 5 s: spoken + visual watch-next naming "Teal AI Professional Summary for Job Seekers: 6 Steps".
+- Description + fictional persona note: `description.txt`. Thumbnail headline: `thumbnail.txt` ("ROLE UNCLEAR", shares no title word).
+- Branch: Resume & job-hunting (lead branch).
+
+## 7. ASSUMPTIONS (each blocks render until its settle command passes; `machine_gate.sh` runs them)
+
+| # | Assumption | Settle command |
+|---|---|---|
+| A1 | Teal verification record confirms Target Titles order + 2 credits | `grep` on `teal-verification-2026-12-04.md` - SETTLED 2026-12-04 |
+| A2 | Gemini TTS pcm is s16le 24000 Hz mono | `grep -qE 's16le\|24000' tests-final/run_v2.sh` |
+| A3 | `build_ass_s36.py` header equals the S17 builder header | diff the header + Style line vs `build_ass_short17_en.py` |
+| A4 | Urbanist.ttf has a weight axis | `python3 -c "from PIL import ImageFont as F;f=F.truetype('$HOME/.fonts/Urbanist.ttf',64);f.set_variation_by_axes([600])"` |
+| A5 | How `gemini_tts.py` selects key 2 on 429 | `python3 tests-final/gemini_tts.py --help` (has `--connection custom.gemini2`) |
+| A6 | `check_antirep_all.py` CLI usage | `python3 check_antirep_all.py --help` |
+| A7 | `import faster_whisper` works in the whisper venv | `~/workspace/venvs/whisperx-test/bin/python -c 'import faster_whisper'` |
+| A8 | Anti-rep PASS on the final script | run `check_antirep_all.py` on the final script; PASS exit 0, 2026-12-04 |
+| A9 | `react ^18.3.1` matches the S19-Remotion project | compare with `shorts/19-en-turboscribe-remotion/package.json` |
+| A10 | Font files in public/fonts match the verified hashes | `cd public/fonts && sha256sum -c SHA256SUMS` |
+
+## 8. Decisions (from production-brief-s36.md - read it for the full text)
+
+- **D1 payoff by 5s CORRECTED:** the 5s payoff is the countdown-flip (timer + blank-space flip), NOT the Teal field opening - the 25-word hook occupies the first 7.08s.
+- **D2 loudnorm -16** (bible governs; the brief states no value).
+- **D3 typed role "Administrative Assistant" is ILLUSTRATIVE mock input** (branch running example; no live run).
+- **D4 summary option texts are ILLUSTRATIVE mock copy** (not real Teal output); option 2's unsupported claim "expert in every tool" is struck in review.
+- **D5 "Suggest Summary" + 3 options UNVERIFIED** (verification doc items 6-7, OUTSTANDING - needs the Bos to sign in at app.tealhq.com). If the live check refutes them, the mock gets re-cut before upload.
+- **D6 timer is a visual device, no seconds claim.**
+- **D7 Maya contact line is ILLUSTRATIVE** (555 fictional range).
+- **D8 length:** 96-word script, real length 35.733s measured (edited audio 35.533s).
+- **D9 SEO spine:** no "small business" in title/description/speech (audience is job seekers); Tier 1 yt-seo may flag it.
+- **D10 hook is 25 words** (brevity 93, not 100). Locked; do not "fix" by cutting a word.
+
+## 9. QC Panel v2.4a command (executor runs it; the builder does not)
+
+```bash
+python3 ~/workspace/youtube-tools/run_qc_panel.py --video short36-en-teal-target-title.mp4 \
+  --script script_en.txt --kind short \
+  --composition "split-screen-vertical" --ground "oxide #8C3B2F" \
+  --story "countdown-flip" --mock-ui "Teal target-title field + AI summary generator + recruiter-skim timer" \
+  --hook-shape story-scene --topic "Teal CV target title: add the role in 3 steps, AI summary, review before saving" \
+  --style "oxide ground, split-screen-vertical, Teal Resume Builder mock under the CV + skim timer" \
+  --template-checklist template-checklist.json \
+  --seo-title "Teal CV Target Title: Job Seekers Add It in 3 Steps" --seo-query "Teal CV target title job seekers" --seo-tool "Teal" --seo-desc description.txt \
+  --out qc-panel-report.md
+# blank checklist: run_qc_panel.py --emit-checklist-template template-checklist.json
+```
+
+If Panel returns TIDAK LOLOS: fix, re-render, re-Panel. Warehouse only on LOLOS. DO NOT UPLOAD (advance stock Dec 8).

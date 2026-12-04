@@ -1,0 +1,124 @@
+import React from "react";
+import { C, FONT_M, FONT_U } from "./tokens";
+import { L, UPPER_BODY_H } from "./layout";
+import { Anch } from "./timeline";
+import { clamp, pulse, ramp } from "./anim";
+
+// Upper half of the split screen: Maya's CV + the recruiter-skim timer (the problem).
+// ILLUSTRATIVE (code + brief only, never on screen): the CV persona "Maya" comes from the
+// locked hook; the contact line and the typed role "Administrative Assistant" are mock
+// inputs, not a real person's application (RAN IN THE TOOL: N, no live Teal run).
+// The timer is a visual countdown device: it drains from timer_start and would complete
+// 1.0s after the title lands, so the title beats it. No "recruiters spend N seconds" claim
+// is made anywhere: no source for a seconds figure was verified.
+const P = L.upper;
+const ROLE = "Administrative Assistant";
+export const CLEAN_SUMMARY = "Administrative Assistant with experience in calendars and scheduling.";
+const STEPS = [
+  { n: "1", label: "Add title", doneAt: (A: Anch) => A.title_lands },
+  { n: "2", label: "Draft summary", doneAt: (A: Anch) => A.option_pick },
+  { n: "3", label: "Review + save", doneAt: (A: Anch) => A.save2_click },
+];
+
+const Check: React.FC<{ size?: number }> = ({ size = 28 }) => (
+  <svg width={size} height={size} viewBox="0 0 28 28" style={{ flex: "none" }}>
+    <circle cx={14} cy={14} r={14} fill={C.success} />
+    <path d="M7 14.5 L12 19.5 L21 9" stroke="#FFFFFF" strokeWidth={3.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+export const CvTimer: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
+  // The bar drains from timer_start and would empty 1.0s after the title lands.
+  const drainEnd = A.title_lands + 1.0;
+  const pFrozen = clamp((A.title_lands - A.timer_start) / (drainEnd - A.timer_start));
+  const pRaw = clamp((t - A.timer_start) / (drainEnd - A.timer_start));
+  const p = t >= A.title_lands ? pFrozen : pRaw;
+  const landed = t >= A.title_lands;
+  const done = STEPS.filter((s) => t >= s.doneAt(A)).length;
+  const stepsLeft = 3 - done;
+  // The blank title box flashes danger when the hook asks which role the recruiter will guess.
+  const flash = ramp(t, A.flip_w, 0.1) * (1 - ramp(t, A.flip_w + 0.3, 0.5));
+  const highlight = t >= A.recap_w && t < A.sub_w;
+  const saved = t >= A.save2_click;
+
+  return (
+    <div style={{ position: "absolute", left: P.x, top: P.y, width: P.w, height: P.h, background: C.surface, borderRadius: 28,
+      border: "1px solid rgba(30,42,38,0.12)", overflow: "hidden" }}>
+      <div style={{ position: "absolute", left: 0, top: 0, width: P.w, height: L.titleBar, background: C.lineSoft, display: "flex", alignItems: "center",
+        paddingLeft: 24, paddingRight: 24, fontFamily: FONT_U, fontWeight: 500, fontSize: 32, color: C.inkDim }}>
+        <span style={{ flex: 1 }}>Maya · CV</span>
+        <span style={{ fontFamily: FONT_M, fontSize: 28 }}>sent 8 a.m.</span>
+      </div>
+      <div style={{ position: "absolute", left: 0, top: L.titleBar, width: P.w, height: UPPER_BODY_H }}>
+        {/* recruiter-skim timer row */}
+        <div style={{ position: "absolute", left: 24, top: 12, fontFamily: FONT_U, fontWeight: 500, fontSize: 28, color: C.muted }}>
+          RECRUITER SKIM
+        </div>
+        <div style={{ position: "absolute", left: 260, top: 18, width: 340, height: 20, borderRadius: 10, background: C.track, overflow: "hidden" }}>
+          <div style={{ position: "absolute", left: 0, top: 0, height: 20, width: (1 - p) * 340,
+            background: landed ? C.success : C.ochre, borderRadius: 10 }} />
+        </div>
+        <div style={{ position: "absolute", left: 616, top: 10, width: 140, textAlign: "right", fontFamily: FONT_M, fontWeight: 500, fontSize: 28,
+          color: landed ? C.success : C.ink }}>
+          {landed ? "TITLE FOUND" : `${stepsLeft} steps left`}
+        </div>
+        {/* countdown-flip: the 3 step chips flip to done as each step completes */}
+        {STEPS.map((s, i) => {
+          const isDone = t >= s.doneAt(A);
+          return (
+            <div key={s.n} style={{ position: "absolute", left: 24 + i * 248, top: 60, width: 236, height: 40, borderRadius: 20,
+              background: isDone ? C.success : C.surface, border: `2px ${isDone ? "solid" : "dashed"} ${isDone ? C.success : C.lineStrong}`,
+              boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+              fontFamily: FONT_U, fontWeight: 600, fontSize: 26, color: isDone ? "#FFFFFF" : C.inkDim }}>
+              {isDone ? <Check size={24} /> : null}
+              {s.n} {s.label}
+            </div>
+          );
+        })}
+        {/* the CV card */}
+        <div style={{ position: "absolute", left: 24, top: 112, width: 732, height: 296, borderRadius: 20,
+          border: `2px solid ${C.lineStrong}`, boxSizing: "border-box", background: C.surface }}>
+          <div style={{ position: "absolute", left: 24, top: 10, fontFamily: FONT_U, fontWeight: 700, fontSize: 52, color: C.ink, lineHeight: 1.05 }}>
+            Maya
+          </div>
+          <div style={{ position: "absolute", left: 24, top: 68, fontFamily: FONT_U, fontWeight: 400, fontSize: 28, color: C.muted }}>
+            maya@email.com · (555) 010-1234
+          </div>
+          <div style={{ position: "absolute", left: 24, top: 106, fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.inkDim }}>
+            TARGET TITLE
+          </div>
+          <div style={{ position: "absolute", left: 24, top: 134, width: 684, height: 54, borderRadius: 16, boxSizing: "border-box",
+            background: landed ? C.lineSoft : C.surface,
+            border: `2px ${landed ? "solid" : "dashed"} ${highlight ? C.ochre : landed ? C.success : C.lineStrong}` }}>
+            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 16, paddingRight: 16 }}>
+              <div style={{ flex: 1, fontFamily: FONT_U, fontWeight: 600, fontSize: 30, color: landed ? C.ink : C.muted, whiteSpace: "nowrap" }}>
+                {landed ? ROLE : "No target title"}
+              </div>
+              {landed ? <Check /> : (
+                <div style={{ fontFamily: FONT_U, fontWeight: 700, fontSize: 26, color: C.dangerText,
+                  opacity: (0.6 + 0.4 * pulse(t)) * (1 - ramp(t, A.flip_w, 0.1)) + ramp(t, A.flip_w, 0.1) }}>
+                  ROLE UNCLEAR
+                </div>
+              )}
+            </div>
+            {/* danger flash on the blank box when the hook asks which role the recruiter will guess */}
+            <div style={{ position: "absolute", inset: -2, borderRadius: 16, border: `3px solid ${C.danger}`, opacity: flash, pointerEvents: "none" }} />
+          </div>
+          <div style={{ position: "absolute", left: 24, top: 198, fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.inkDim }}>
+            PROFESSIONAL SUMMARY
+          </div>
+          <div style={{ position: "absolute", left: 24, top: 226, width: 684, height: 58, borderRadius: 16, boxSizing: "border-box",
+            background: saved ? C.lineSoft : C.surface,
+            border: `2px ${saved ? "solid" : "dashed"} ${highlight ? C.ochre : saved ? C.success : C.lineStrong}` }}>
+            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 16, paddingRight: 16 }}>
+              <div style={{ flex: 1, fontFamily: FONT_U, fontWeight: 500, fontSize: 24, lineHeight: 1.2, color: saved ? C.ink : C.muted }}>
+                {saved ? CLEAN_SUMMARY : "No summary yet"}
+              </div>
+              {saved ? <Check /> : null}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

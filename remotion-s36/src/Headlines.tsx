@@ -1,0 +1,51 @@
+import React from "react";
+import { C, FONT_M, FONT_U } from "./tokens";
+import { L } from "./layout";
+import { Anch } from "./timeline";
+import { breathe, pulse, ramp } from "./anim";
+
+type Hd = { t0: number; t1: number; lines: string[]; size: number; sub?: string };
+
+// Every headline matches what the voice says at that second (narration = subtitle = picture).
+// Ground is oxide, so headlines are onOxide white (white on oxide ~7.6:1; ink on oxide fails).
+export const Headlines: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
+  const list: Hd[] = [
+    // Frame 0 = the conflict with named proof (locked hook words, "At 8 a.m." + no target title)
+    { t0: 0, t1: A.teal_open, lines: ["Maya sent your CV", "with no target title"], size: 72, sub: "At 8 a.m. · role unclear" },
+    { t0: A.teal_open, t1: A.type_start, lines: ["Open your resume", "in Teal"], size: 72 },
+    { t0: A.type_start, t1: A.summary_w, lines: ["Add the exact role", "you are applying for"], size: 68 },
+    { t0: A.summary_w, t1: A.review_w, lines: ["Generate a summary", "from your resume"], size: 72 },
+    { t0: A.review_w, t1: A.credits_w, lines: ["Review every claim", "before saving"], size: 72 },
+    { t0: A.credits_w, t1: A.recap_w, lines: ["Free Teal includes", "two AI summary credits"], size: 68 },
+    { t0: A.recap_w, t1: A.sub_w, lines: ["A clear target title", "tells the reader the role"], size: 68 },
+    { t0: A.sub_w, t1: A.next_start, lines: ["Subscribe for the", "complete summary workflow"], size: 64 },
+  ];
+  return (
+    <>
+      {list.map((h, i) => {
+        if (t < h.t0 || t >= h.t1) return null;
+        const op = i === 0 ? 1 : ramp(t, h.t0, 0.12); // frame 0 is fully visible
+        return (
+          <div key={i} style={{ position: "absolute", left: 150, top: L.headY, width: 780, height: 290, opacity: op * breathe(t),
+            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start" }}>
+            {h.lines.map((ln, j) => (
+              <div key={j} style={{ fontFamily: FONT_U, fontWeight: 700, fontSize: h.size, lineHeight: 1.05,
+                letterSpacing: h.size > 90 ? "-0.03em" : "-0.02em", color: C.onOxide, textAlign: "center", whiteSpace: "nowrap",
+                // S35 lesson (QC Defect 3): the hook's second line fades in over 0.15-0.55s so the
+                // first second carries a visible beat; line 1 + the CV panel still carry frame 0.
+                opacity: i === 0 && j === 1 ? ramp(t, 0.15, 0.4) : 1 }}>
+                {ln}
+              </div>
+            ))}
+            {h.sub ? (
+              <div style={{ marginTop: 22, fontFamily: FONT_M, fontWeight: 500, fontSize: 36, color: C.onOxide,
+                opacity: ramp(t, 0.15, 0.4) * pulse(t) }}>
+                {h.sub}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </>
+  );
+};
