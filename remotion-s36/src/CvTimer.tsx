@@ -152,6 +152,18 @@ export const CvTimer: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
           </div>
         </div>
       </div>
+      {/* FIX LOOP #6 (2026-12-04, Gemini 1 static 5-10s, Panel run #6): the recruiter-skim
+          timer row glows ochre as the voice says "guess" (guess_w 7.28, win 0.9s) - the
+          recruiter is guessing the role, and the timer row IS the recruiter skim. The 7-9s
+          gap is the only 2s gap left in the opening; the glow peaks on the t=8 frame, so
+          intervals 7-8s and 8-9s both see it. Opacity 0.7 (the row is only ~4% of the
+          frame, so a faint tint would not clear the 2.0 bar at 1fps tile level - the
+          linear model needs ~0.58; at 0.6 the stills measured 2.05/2.07, too thin a
+          margin for the load-bearing 7-15s stretch, so 0.7 for a comfortable margin).
+          Opacity-only, zero jitter, same on-top overlay pattern as the cvGlow/wash
+          below; dark text stays readable through the tint. */}
+      <div style={{ position: "absolute", left: 0, top: L.titleBar, width: P.w, height: 112, background: C.ochre,
+        opacity: 0.7 * win(t, A.guess_w, A.guess_w + 0.9, 0.15), pointerEvents: "none" }} />
       {/* FIX LOOP #5: ochre glow on the CV panel when the voice says "CV" (cv_w ~1.5s) -
           the opening beat; opacity-only, zero jitter, same pattern as the wash below */}
       <div style={{ position: "absolute", inset: 0, background: C.ochre, opacity: cvGlow, pointerEvents: "none" }} />

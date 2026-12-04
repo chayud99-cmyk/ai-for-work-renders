@@ -4,8 +4,10 @@
  "anchors": {
   "hook_start": 0.0,
   "cv_w": 1.94,
+  "teal_w": 4.2,
   "flip_w": 5.8,
   "timer_start": 6.92,
+  "guess_w": 7.28,
   "hook_end": 9.34,
   "teal_open": 9.92,
   "target_w": 11.8,

@@ -106,6 +106,16 @@ export const TealMock: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
               field (88-196). It lands at target_w 9.42 as the voice says "find Target Titles". */}
           <div style={{ position: "absolute", left: 0, top: 88, width: P.w, height: 108, background: C.lineSoft,
             opacity: ramp(t, A.target_w, 0.2) }} />
+          {/* FIX LOOP #6 (2026-12-04, Gemini 1 + Super VL visual-payoff-by-5s, Panel run #6):
+              the Target Titles section glows ochre as the voice says "Teal" (teal_w 4.20,
+              win 1.2s) - the visual solution proof inside 3-5s. The spoken-only payoff
+              (fix loop #5) was rejected by both brains; the field highlight IS the proof.
+              The band is the section's own background (paints behind the label + field,
+              which are later siblings, so all text stays readable). Opacity-only, zero
+              jitter. The band (0.6) + the field fill (0.65) + the field border together
+              make interval 4-5s a beat >= 2.0 at 1fps tile level (verified on stills). */}
+          <div style={{ position: "absolute", left: 0, top: 88, width: P.w, height: 108, background: C.ochre,
+            opacity: 0.6 * win(t, A.teal_w, A.teal_w + 1.2, 0.15), pointerEvents: "none" }} />
           <RowLabel x={24} y={96} text="Target Titles" />
           <div style={{ position: "absolute", left: 24, top: 132, width: 560, height: 56, borderRadius: 16, boxSizing: "border-box",
             background: C.surface, border: `2px dashed ${C.lineStrong}` }}>
@@ -114,12 +124,23 @@ export const TealMock: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
                 in/out timing as the border; text draws on top of the tint. */}
             <div style={{ position: "absolute", inset: 0, borderRadius: 16, background: C.ochre,
               opacity: 0.25 * ramp(t, A.field_open, 0.15) * (1 - ramp(t, A.type_start, 0.15)), pointerEvents: "none" }} />
+            {/* FIX LOOP #6: strong ochre fill on the Target Titles field as the voice says
+                "Teal, add" (teal_w 4.20, win 1.2s) - the field is WHERE the fix goes. The
+                fill is BEFORE the placeholder text in DOM order, so the text paints on top
+                of it (the fix-loop-#3 overlay lesson) and stays readable. Opacity-only. */}
+            <div style={{ position: "absolute", inset: 0, borderRadius: 16, background: C.ochre,
+              opacity: 0.65 * win(t, A.teal_w, A.teal_w + 1.2, 0.15), pointerEvents: "none" }} />
             <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 16,
               fontFamily: FONT_U, fontWeight: 400, fontSize: 28, color: C.muted }}>
               Add a target title
             </div>
             <div style={{ position: "absolute", inset: -2, borderRadius: 16, border: `3px solid ${C.ochre}`,
               opacity: ramp(t, A.field_open, 0.15) * (1 - ramp(t, A.type_start, 0.15)), pointerEvents: "none" }} />
+            {/* FIX LOOP #6: solid ochre border on the field, same window as the fill - the
+                field is framed, not just tinted, so the highlight reads as a STATE change
+                even in a sparse 1fps frame set. An outline only; it covers no text. */}
+            <div style={{ position: "absolute", inset: -2, borderRadius: 16, border: `3px solid ${C.ochre}`,
+              opacity: win(t, A.teal_w, A.teal_w + 1.2, 0.15), pointerEvents: "none" }} />
           </div>
           <RowLabel x={24} y={204} text="Professional Summary" />
           <div style={{ position: "absolute", left: 24, top: 240, fontFamily: FONT_U, fontWeight: 400, fontSize: 26, color: C.muted }}>

@@ -5,7 +5,7 @@ export type S36Props = { tl: Timeline };
 
 // Must equal the anchor names in build_timeline.py SPEC (build_timeline.py checks this on every run).
 export const REQUIRED: string[] = [
-  "hook_start", "cv_w", "flip_w", "timer_start", "hook_end",
+  "hook_start", "cv_w", "teal_w", "flip_w", "timer_start", "guess_w", "hook_end",
   "teal_open", "target_w", "field_open",
   "type_start", "type_end", "save_click", "title_lands",
   "summary_w", "suggest_click", "options_w", "option_pick",
