@@ -23,6 +23,34 @@
 //   waterline stripe and deck follow the same loft. Verified against a
 //   real-ship reference photo in local stills before the full render
 //   (see package §3).
+//   v4 (fix loop #3, 2026-12-04): Bos rejected v3 AGAIN — "masih kotak".
+//   The loft fixed only the UNDERWATER hull, which the viewer barely sees
+//   through the water box; the VISIBLE part (flat deck slab + white-box
+//   superstructure + plain cylinder funnel) was still boxes. Loop #3
+//   shapes the VISIBLE silhouette at PHONE SCALE: sheer 0.16->0.32,
+//   stem rake 0.23->0.32, shaped bridge (raked front + two-tier stepped
+//   roofline + angled window bands), tapered funnel with canted cap,
+//   water opacity 0.32->0.20, ship scale 1.3x (group lowered -0.33 so
+//   the waterline stripe stays on the waterline), camera dips to 11.4
+//   during the ship beats. Verification: 3x-check rule (Charter 1-2) —
+//   (1) full-res stills all angles vs reference photo, (2) ~360px
+//   phone-scale stills, (3) fresh-eye judge (different agent, never
+//   saw earlier versions). No "fixed" claim on fewer than 3 checks.
+//   v4r2 (fix loop #3 ROUND 2, 2026-12-04): the fresh-eye judge FAILED
+//   f394 (t=16.4) — "two stacked trapezoids plus a tube". Root cause:
+//   the camera orbit ran to angle +0.07 (stern side) at the closest
+//   distance, so the bow went edge-on and the flat transom dominated;
+//   the glowing pocket at max emissive 2.6 washed to near-white and
+//   its flat mid-body bottom edge read as a symmetric trapezoid.
+//   Round 2: orbit CAPPED at broadside (angle 0.0 through t 13-17,
+//   +0.03 at t=20), dist floor 11.4->11.6, transom narrowed (beam
+//   0.68->0.52 at u=1), stern rocker up (hull keelStern 0.17->0.28,
+//   pocket 0.13->0.26; hull keelBow 0.40->0.46, pocket 0.32->0.44),
+//   stern sheer 0.08->0.12, glow cut (emissive 2.6->2.0, opacity
+//   0.3+0.55*glow, interior light 4.5->3.5), bridge top tier shifted
+//   0.06 forward + radar mast on the bridge top (asymmetry from all
+//   angles). Pocket keel stays INSIDE the hull keel at every station
+//   (margin >= 0.03). Still v4r2: qc-frames-v4r2/.
 // - Displacement visualised honestly: when the ship settles, the water level
 //   rises 0.9 -> 0.97 (the ship pushes water aside = displaced volume).
 //
@@ -36,7 +64,7 @@ import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
-import { BufferAttribute, BufferGeometry } from "three";
+import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Shape } from "three";
 import { C, FPS, H, W, guard, type P19Props, type Timeline } from "./timeline";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -62,7 +90,20 @@ const COIN_X = -1.3;
 const COIN_R = 0.32;
 const COIN_REST_Y = WATER_BOTTOM + 0.1; // -1.8 (coin thickness 0.09, tilted rest)
 const COIN_HELD_Y = 2.85;
-const SHIP_X = 1.15;
+// v4 loop #3 — ship scale (f): the ship spanned only ~1/3 of frame width
+// and its shaping was lost. SHIP_SCALE 1.3x widens it to ~2.21 world
+// (~45% of frame width). A uniform scale would lift the waterline stripe
+// 0.35 above the water, so the group is lowered by SHIP_Y_OFF = -0.33:
+// stripe centre (local 1.00) -> 1.00*1.3-0.33 = 0.97 = settled waterline.
+// Side effects of the offset, all intended: deck amidships stays 1.11
+// world (same freeboard as v3), bow deck rises to 1.53, keel drops to
+// 0.255 (draft 0.715, 83% of hull depth — a fully-loaded cargo ship),
+// more underwater hull to see through the water. SHIP_X 1.15 -> 1.05 so
+// the scaled stern (1.05+1.105=2.155) stays inside the tank wall (2.2)
+// and the bow (1.05-1.105=-0.055) stays clear of the coin (-1.3).
+const SHIP_X = 1.05;
+const SHIP_SCALE = 1.3;
+const SHIP_Y_OFF = -0.33;
 
 // ---- Ship hull: PARAMETRIC LOFT (v3, fix loop #2) ----
 // v2 (plan-form outline + ExtrudeGeometry) failed at the broadside: an
@@ -91,8 +132,11 @@ const sstep = (x: number): number => {
 // Plan-form half-beam SHAPE (normalised: 1.0 = half-beam amidships).
 // EXACTLY the v2 outline, as a function of u in [-1, 1] (bow at -1):
 // quadratic bow flare (bezier P0=(-1,0) P1=(-0.82,0.76) P2=(-0.62,0.95)),
-// straight mid-body to u=0.35, quadratic stern taper to 0.68 at the flat
-// transom (bezier P0=(0.35,1.0) P1=(0.75,1.0) P2=(1,0.68)).
+// straight mid-body to u=0.35, quadratic stern taper to 0.52 at the flat
+// transom (bezier P0=(0.35,1.0) P1=(0.75,1.0) P2=(1,0.52)).
+// v4r2 loop #3 round 2: 0.68 -> 0.52 — the v4 transom was a wide flat
+// vertical rectangle that dominated the stern-side view at t=16.4; a
+// narrower transom + stronger stern rocker reads as a counter stern.
 const beamShape = (u: number): number => {
   if (u <= -0.62) {
     // Bow bezier x(t) = -1 + 0.36t + 0.02t^2; invert for t, then b(t).
@@ -102,7 +146,7 @@ const beamShape = (u: number): number => {
   if (u <= 0.35) return 0.95 + 0.05 * ((u + 0.62) / 0.97);
   // Stern bezier x(t) = 0.35 + 0.8t - 0.15t^2; invert for t, then b(t).
   const t = (-0.8 + Math.sqrt(0.64 + 0.6 * (0.35 - u))) / -0.3;
-  return 1.0 - 0.32 * t * t;
+  return 1.0 - 0.48 * t * t;
 };
 
 // Loft parameters, one set per part. deckBase/keelBase are the amidships
@@ -124,23 +168,36 @@ const HULL_P: LoftParams = {
   halfLen: 0.85,
   halfBeam: 0.5,
   deckBase: 1.11,
-  deckBow: 0.16,
-  deckStern: 0.06,
+  deckBow: 0.32, // v4 loop #3: 0.16 -> 0.32 — the v3 sheer was INVISIBLE at
+  // phone scale; the bow deck must VISIBLY curve up (bow deck world
+  // 1.53 after the 1.3x group scale, vs 1.11 amidships).
+  deckStern: 0.12, // v4r2 round 2: 0.08 -> 0.12 — the stern deck must
+  // visibly rise too, so the transom end reads as a ship stern, not a
+  // flat box end, from the near-broadside angles.
   keelBase: 0.45,
-  keelBow: 0.4,
-  keelStern: 0.17,
-  stemRake: 0.23, // deck tip x=-0.85, keel stem x=-0.62
+  keelBow: 0.46, // v4r2: 0.40 -> 0.46 — stronger forefoot rocker, the
+  // bottom edge curves up harder at the bow (legible at phone scale).
+  keelStern: 0.28, // v4r2: 0.17 -> 0.28 — the stern bottom must visibly
+  // curve up (counter-stern read); the v4 flat stern bottom + wide
+  // transom made the t=16.4 underwater shape a flat-bottomed trapezoid.
+  stemRake: 0.32, // v4: 0.23 -> 0.32 — the ABOVE-waterline stem must
+  // clearly slope: at the settled waterline (y=0.97) the stem is 0.225
+  // back from the deck tip over 0.46 of height (~26 deg from vertical).
 };
 const AIR_P: LoftParams = {
   halfLen: 0.72,
   halfBeam: 0.42,
   deckBase: 1.03, // hull deck - 0.08
-  deckBow: 0.13,
-  deckStern: 0.05,
+  deckBow: 0.3, // v4r2: follows HULL_P (0.26 -> 0.30)
+  deckStern: 0.1, // v4r2: 0.07 -> 0.10
   keelBase: 0.5, // hull keel + 0.05
-  keelBow: 0.32,
-  keelStern: 0.13,
-  stemRake: 0.23,
+  keelBow: 0.44, // v4r2: 0.32 -> 0.44 — the glowing pocket's bottom edge
+  // must follow the hull's rocker (hull 0.46) so the glow silhouette
+  // curves up at the bow instead of reading as a flat-bottomed
+  // symmetric trapezoid. Pocket keel stays INSIDE the hull keel
+  // (0.94 vs hull 0.91 at the bow tip; 0.76 vs 0.73 at the stern).
+  keelStern: 0.26, // v4r2: 0.13 -> 0.26 — same, stern end of the glow.
+  stemRake: 0.32, // v4: follows HULL_P (0.23 -> 0.32)
 };
 
 // Sheer (deck line) and rocker (keel line) at station u.
@@ -394,6 +451,45 @@ const GEO_STRIPE = mergeGeometries([
   stripeTransom(),
 ]);
 
+// ---- v4 (fix loop #3): shaped superstructure, NOT a box ----
+// The v3 bridge was a literal white box + flat window strip + plain
+// cylinder funnel — Bos: "masih kotak" (2nd rejection). The loft fixed
+// only the UNDERWATER hull, which the viewer barely sees. Loop #3 shapes
+// the VISIBLE silhouette: raked bridge front, two-tier stepped roofline,
+// window bands angled to follow the rake, tapered funnel with a canted
+// black cap, mast with a yard. All built from extruded side-profiles
+// (full 3D, no tempelan) in ship-local coords, so the group scale
+// applies to them like the rest of the ship. Bridge base y=1.10 is
+// buried into the deck rim (deck 1.11..1.25 under the block) so no gap.
+
+// Extrude a side-profile polygon (x-y plane) across z, centred on z=0.
+const profileGeometry = (pts: [number, number][], depth: number): BufferGeometry => {
+  const shape = new Shape();
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+  shape.closePath();
+  const g = new ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  g.translate(0, 0, -depth / 2);
+  return g;
+};
+
+// Main bridge block: raked front (25 deg back as it rises) + slightly
+// raked back, so the side silhouette is a trapezoid, never a rectangle.
+const GEO_BRIDGE = profileGeometry(
+  [[-0.48, 1.1], [-0.3, 1.48], [0.28, 1.48], [0.36, 1.1]],
+  0.58,
+);
+// Raised bridge top: smaller second tier, raked front again — the
+// roofline steps instead of running flat. v4r2 round 2: shifted 0.06
+// forward ([-0.40..0.14] vs bridge [-0.48..0.36]) so the step is
+// visibly asymmetric from ALL angles — the v4 tier sat centred on the
+// bridge and the superstructure read as a symmetric trapezoid from
+// the stern-side view at t=16.4.
+const GEO_BRIDGE_TOP = profileGeometry(
+  [[-0.4, 1.48], [-0.28, 1.66], [0.08, 1.66], [0.14, 1.48]],
+  0.44,
+);
+
 // Water surface height: rises when the ship settles (displacement).
 const surfaceY = (A: Record<string, number>, t: number): number =>
   interpolate(t, [A.ship_w, A.ship_float], [WATER_TOP_COLD, WATER_TOP_SHIP], {
@@ -449,10 +545,23 @@ const ripple = (A: Record<string, number>, t: number): { s: number; o: number } 
 };
 
 // Camera rig: declarative dolly + orbit, derived from the Remotion frame.
+// v4 loop #3 (f): distance dips to 11.4 during the ship beats (t 8-13)
+// so the bigger ship fills more of the frame; 11.4 keeps the tank walls
+// (projected half-extent ~2.25 at angle 0.05) inside the half-width 2.33.
+// Hook/coin beats (t 0-5) keep the v3 distance so the coin framing is
+// untouched; the camera drifts back to 11.8 by t=20.
+// v4r2 round 2: the v4 orbit ran -0.16 -> +0.12, so by t=16.4 the camera
+// sat at angle +0.07 on the STERN side — the bow (pointing -x) went
+// edge-on/foreshortened and the flat transom dominated, which is what
+// the fresh-eye judge called BOXES. The orbit now STOPS at broadside:
+// angle caps at 0.0 through the hull beat (t 13-17) and only reaches
+// +0.03 at t=20, so every ship beat keeps a 3/4 bow view with the raked
+// stem visible. Distance floor raised 11.4 -> 11.6 (the round-1 note's
+// edge-crowding fix: stern sat at ~1028/1080px at t=16.4).
 const CameraRig: React.FC<{ t: number }> = ({ t }) => {
   const camera = useThree((s) => s.camera);
-  const angle = interpolate(t, [0, 20], [-0.16, 0.12]);
-  const dist = interpolate(t, [0, 20], [12.6, 11.8]);
+  const angle = interpolate(t, [0, 8, 13, 17, 20], [-0.16, -0.1, -0.03, 0.0, 0.03]);
+  const dist = interpolate(t, [0, 5, 8, 13, 17, 20], [12.6, 12.3, 11.6, 11.6, 11.8, 11.9]);
   const y = interpolate(t, [0, 20], [0.6, 0.1]);
   camera.position.set(Math.sin(angle) * dist, y, Math.cos(angle) * dist);
   camera.lookAt(0, 0.16, 0);
@@ -524,10 +633,13 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
         <meshStandardMaterial color={C.tankFrame} roughness={0.5} metalness={0.6} />
       </mesh>
 
-      {/* Water volume: top follows surfaceY (displacement rise) */}
+      {/* Water volume: top follows surfaceY (displacement rise).
+          v4 loop #3 (e): opacity 0.32 -> 0.20, first lever only — the
+          underwater hull was washed out to a faint blue blob; the coin
+          must stay clearly visible, so colour is untouched. */}
       <mesh position={[0, WATER_BOTTOM + waterH / 2, 0]} receiveShadow>
         <boxGeometry args={[4.4, waterH, 2.0]} />
-        <meshStandardMaterial color={C.water} roughness={0.1} metalness={0} transparent opacity={0.32} />
+        <meshStandardMaterial color={C.water} roughness={0.1} metalness={0} transparent opacity={0.2} />
       </mesh>
       {/* Water surface plane, gentle sine shimmer */}
       <mesh position={[0, surfY + 0.015 * Math.sin(t * 1.8), 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -599,7 +711,7 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
           it lights the sloped V-section front face incl. the submerged
           lower half, and intensity raised — the lofted pocket's sloped face
           catches far less of a high light than v2's flat vertical face. */}
-      <pointLight position={[SHIP_X, 0.68 + shipY(A, t), 0.42]} intensity={glow * 4.5} color="#66AAFF" distance={3.5} />
+      <pointLight position={[SHIP_X, 0.68 + shipY(A, t), 0.42]} intensity={glow * 3.5} color="#66AAFF" distance={3.5} />
 
       {/* The steel ship: hollow hull enclosing air (the air is the point).
           v3 hull: PARAMETRIC LOFT (station grid, NOT boxes, NOT an extrusion)
@@ -610,7 +722,7 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
           hull beat so the glowing air pocket inside becomes visible. All
           loft geometries are built in absolute ship-local coords, so every
           mesh sits at [0,0,0]. */}
-      <group position={[SHIP_X, shipY(A, t), 0]}>
+      <group position={[SHIP_X, SHIP_Y_OFF + shipY(A, t), 0]} scale={SHIP_SCALE}>
         {/* hull walls: back half (opaque) + front half (cutaway fade) */}
         <mesh position={[0, 0, 0]} geometry={GEO_HULL_BACK} castShadow receiveShadow>
           <meshStandardMaterial color={C.steel} roughness={0.35} metalness={0.65} />
@@ -640,6 +752,12 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
             the sloped V-section face reads dim through the faded shell
             + water box, so the stronger view-independent emissive and
             higher opacity stop the dark interior bleeding through.
+            v4r2 round 2: emissive 2.6 -> 2.0, opacity 0.3+0.55*glow,
+            interior light 4.5 -> 3.5 — at full glow the pocket washed
+            to near-white and ERASED the hull's shading + rocker, so the
+            underwater shape read as a flat-bottomed symmetric trapezoid
+            at t=16.4. The cut is small (the glow still peaks visibly);
+            it only restores enough shading for the rocker to read.
             Opacity base stays 0.3 (original v3): the 30% pale-blue
             pocket IS the visible submerged hull at t=9 — dropping the
             base to 0 made the submerged hull vanish to plain water
@@ -652,9 +770,9 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
             roughness={0.15}
             metalness={0}
             transparent
-            opacity={0.3 + glow * 0.65}
+            opacity={0.3 + glow * 0.55}
             emissive="#66AAFF"
-            emissiveIntensity={glow * 2.6}
+            emissiveIntensity={glow * 2.0}
             depthWrite={false}
           />
         </mesh>
@@ -662,26 +780,77 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
         <mesh position={[0, 0, 0]} geometry={GEO_DECK} castShadow>
           <meshStandardMaterial color={C.steelDark} roughness={0.4} metalness={0.6} />
         </mesh>
-        {/* superstructure + bridge windows + funnel */}
-        <mesh position={[-0.25, 1.33, 0]} castShadow>
-          <boxGeometry args={[0.8, 0.34, 0.6]} />
+        {/* superstructure: SHAPED bridge (v4 loop #3), not a box.
+            Main block = extruded trapezoid with a 25-deg raked front;
+            raised bridge top = second tier with its own raked front;
+            dark roof cap breaks the white top. Window bands follow the
+            rake: the front band is a thin box rotated 1.129 rad to lie
+            along the sloped front face; side bands sit on the +z/-z
+            faces. From the camera (+z, slight orbit) the silhouette is
+            trapezoid + step + cap, never a rectangle. */}
+        <mesh position={[0, 0, 0]} geometry={GEO_BRIDGE} castShadow>
           <meshStandardMaterial color={C.hullWhite} roughness={0.5} metalness={0.2} />
         </mesh>
-        <mesh position={[-0.25, 1.43, 0.31]}>
-          <boxGeometry args={[0.7, 0.12, 0.02]} />
+        <mesh position={[0, 0, 0]} geometry={GEO_BRIDGE_TOP} castShadow>
+          <meshStandardMaterial color={C.hullWhite} roughness={0.5} metalness={0.2} />
+        </mesh>
+        {/* dark roof cap on the bridge top (slight overhang) — v4r2:
+            moved with the shifted tier (x -0.04 -> -0.10) */}
+        <mesh position={[-0.1, 1.68, 0]} castShadow>
+          <boxGeometry args={[0.4, 0.04, 0.46]} />
           <meshStandardMaterial color="#1B2A3A" roughness={0.4} metalness={0.3} />
         </mesh>
-        <mesh position={[0.45, 1.41, 0]} castShadow>
-          <cylinderGeometry args={[0.11, 0.13, 0.5, 24]} />
+        {/* radar mast on the bridge top (v4r2): thin vertical + crossbar
+            breaks the trapezoid silhouette from every angle, including
+            the stern-side view; base sits on the roof cap (top 1.70),
+            top 1.94 stays below the pill band in frame. */}
+        <mesh position={[-0.1, 1.82, 0]} castShadow>
+          <cylinderGeometry args={[0.025, 0.025, 0.24, 12]} />
+          <meshStandardMaterial color={C.steelDark} roughness={0.4} metalness={0.6} />
+        </mesh>
+        <mesh position={[-0.1, 1.92, 0]}>
+          <boxGeometry args={[0.025, 0.025, 0.26]} />
+          <meshStandardMaterial color={C.steelDark} roughness={0.4} metalness={0.6} />
+        </mesh>
+        {/* window band on the raked bridge front: rotated to the face
+            slope (face dir (0.18,0.38) -> 1.129 rad), centre 72% up the
+            face, offset 0.012 along the outward normal (-0.905,0.428). */}
+        <mesh position={[-0.361, 1.379, 0]} rotation={[0, 0, 1.129]}>
+          <boxGeometry args={[0.24, 0.02, 0.5]} />
+          <meshStandardMaterial color="#1B2A3A" roughness={0.4} metalness={0.3} />
+        </mesh>
+        {/* window band on the raised bridge-top front (face dir (0.12,0.18)
+            -> 0.983 rad), centre 70% up the face. v4r2: x -0.266 -> -0.326
+            (moved with the shifted tier). */}
+        <mesh position={[-0.326, 1.613, 0]} rotation={[0, 0, 0.983]}>
+          <boxGeometry args={[0.13, 0.02, 0.36]} />
+          <meshStandardMaterial color="#1B2A3A" roughness={0.4} metalness={0.3} />
+        </mesh>
+        {/* side window bands (both faces, symmetric) */}
+        {[-0.295, 0.295].map((z) => (
+          <mesh key={z} position={[0, 1.4, z]}>
+            <boxGeometry args={[0.55, 0.09, 0.02]} />
+            <meshStandardMaterial color="#1B2A3A" roughness={0.4} metalness={0.3} />
+          </mesh>
+        ))}
+        {/* funnel (v4 loop #3): tapered body (r 0.14 -> 0.09) + canted
+            black cap (tilted 0.35 rad ~20 deg, sinks into the body so
+            no gap) — a sloped black top, not a plain cylinder. */}
+        <mesh position={[0.48, 1.44, 0]} castShadow>
+          <cylinderGeometry args={[0.09, 0.14, 0.55, 24]} />
           <meshStandardMaterial color={C.funnel} roughness={0.5} metalness={0.3} />
         </mesh>
-        <mesh position={[0.45, 1.63, 0]}>
-          <cylinderGeometry args={[0.115, 0.115, 0.08, 24]} />
+        <mesh position={[0.48, 1.7, 0]} rotation={[0, 0, 0.35]}>
+          <cylinderGeometry args={[0.105, 0.105, 0.12, 24]} />
           <meshStandardMaterial color="#222222" roughness={0.5} metalness={0.3} />
         </mesh>
-        {/* mast */}
-        <mesh position={[-0.55, 1.56, 0]} castShadow>
+        {/* mast on the foredeck + yard (base sits on the deck rim 1.36) */}
+        <mesh position={[-0.62, 1.66, 0]} castShadow>
           <cylinderGeometry args={[0.03, 0.03, 0.6, 12]} />
+          <meshStandardMaterial color={C.steelDark} roughness={0.4} metalness={0.6} />
+        </mesh>
+        <mesh position={[-0.62, 1.88, 0]}>
+          <boxGeometry args={[0.03, 0.03, 0.34]} />
           <meshStandardMaterial color={C.steelDark} roughness={0.4} metalness={0.6} />
         </mesh>
       </group>
