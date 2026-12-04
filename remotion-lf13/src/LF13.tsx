@@ -10,7 +10,7 @@ import { SurveyPlane, TIPS as SURVEY_TIPS } from "./SurveyPlane";
 import { Cursor, Click } from "./Cursor";
 import { EndCard } from "./EndCard";
 
-// LF13 Teal AI Professional Summary for Job Seekers: 6 Steps. Composition: diagonal two-plane
+// LF13 Teal AI Professional Summary for Job Seekers: Create 6 Steps. Composition: diagonal two-plane
 // stage. Ground: warm sand #F4EAD8. Story: survey-to-signal (generic summary surveyed,
 // then the signal: which claims survive the evidence audit).
 // Mock UI: Teal AI summary generator + evidence audit matrix.

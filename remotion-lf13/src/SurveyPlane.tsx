@@ -27,6 +27,9 @@ const Check: React.FC<{ ok: boolean }> = ({ ok }) => (
 
 export const SurveyPlane: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const subbed = t >= A.sub_click;
+  // Chapter 5 plain-language revision: at plain_w the generic opening visibly
+  // becomes the revised plain version (see the card below). Instant step, no ramp.
+  const revised = t >= A.plain_w;
   return (
     <div style={{ position: "absolute", left: P.x, top: P.y, width: P.w, height: P.h,
       transform: `rotate(${P.rot}deg)`, background: C.surface, borderRadius: 28,
@@ -36,14 +39,24 @@ export const SurveyPlane: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
         fontFamily: FONT_U, fontWeight: 500, fontSize: 28, color: C.inkDim }}>
         The opening paragraph, fictional demo
       </div>
-      {/* Generic summary card: visible from frame 0 (the hook visual). */}
+      {/* Generic summary card: visible from frame 0 (the hook visual). At plain_w
+        (Chapter 5, "Use plain language") it visibly becomes the revised plain-language
+        opening - the fix for the 22s static stretch at 359-380s (qc_frame1fps --kind
+        long, run 1): the quote + label swap and the background lightens in ONE instant
+        step at plain_w, so the whole change falls in a single 1s interval. A ramp would
+        split it across two intervals and stay below the 2.0 big-beat bar (the headline
+        ramp at plain_w measured only 1.94). The revised text is OPTION A's text verbatim
+        (the selected summary, now plain). NOTE: no badge/pill here - a "REVISED" pill was
+        tried and removed, the TOO GENERIC stamp covers this card's bottom-right. */}
       <div style={{ position: "absolute", left: 24, top: 72, width: 752, height: 150, borderRadius: 20,
-        background: C.track, padding: 18, boxSizing: "border-box" }}>
+        background: revised ? C.surface : C.track, padding: 18, boxSizing: "border-box" }}>
         <div style={{ fontFamily: FONT_U, fontWeight: 500, fontSize: 24, lineHeight: 1.35, color: C.ink }}>
-          “Hardworking professional with excellent communication and organisational skills, seeking a challenging opportunity.”
+          {revised
+            ? "“Administrative support professional: records, appointment coordination, document preparation.”"
+            : "“Hardworking professional with excellent communication and organisational skills, seeking a challenging opportunity.”"}
         </div>
         <div style={{ marginTop: 10, fontFamily: FONT_M, fontWeight: 500, fontSize: 20, color: C.muted }}>
-          ADMIN ASSISTANT - BEFORE
+          {revised ? "ADMIN ASSISTANT - AFTER" : "ADMIN ASSISTANT - BEFORE"}
         </div>
       </div>
       {/* Conflict stamp: TOO GENERIC lands when the narration names the gap. Pulsing = living motion. */}

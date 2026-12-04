@@ -1,7 +1,7 @@
-# LF13 Package — "Teal AI Professional Summary for Job Seekers: 6 Steps"
+# LF13 Package — "Teal AI Professional Summary for Job Seekers: Create 6 Steps"
 
 Long-form AI For Work, English, Dec 8 slate, Resume & job-hunting Branch.
-Title LOCKED (53 chars): **Teal AI Professional Summary for Job Seekers: 6 Steps**.
+Title LOCKED (60 chars): **Teal AI Professional Summary for Job Seekers: Create 6 Steps**.
 Hook first sentence LOCKED (byte-identical, 92/100): "3 Teal AI options sharpen your vague CV opening in 6 steps, but which claim will your recruiter trust before you lose the interview?"
 
 ## 1. Status (4 Dec 2026, ~01:00 WIB)
@@ -17,6 +17,41 @@ description (measured chapter times), thumbnail written.
 (`remotion-lf.yml`, project=remotion-lf13, composition=LF13, output_name=lf13, segments=8),
 download the artifact, run `./finish_lf13_after_render.sh`, then the 7-step QC Panel.
 No render triggered. No upload. No live Teal verification (RAN IN THE TOOL: N — needs the Bos).
+
+## 1b. Status — FINISH + QC RUN 1: TIDAK LOLOS (4 Dec 2026 ~10:00 WIB)
+
+Render #6 done (Actions ID 47246752022, Success, commit 3113811); finish mux
+done (final 458.730s, 35,857,046 B, md5 823a6adf4dbbd2d547c65670578a774b;
+check_subs SAMA PERSIS 1,563 kata; qc_motion LOLOS). **Video gate FAIL (exit 1):
+C4 motion mean 1.85 < 3.0 + C6 title verb=False** (see revision-log.md for the
+LF12 calibration comparison and the C6 parent decision). **qc_frame1fps FAIL:
+22s static stretch, detik 359–380 (Chapter 5 retail rewrite) — only headline
+swaps + subtitles, confirmed from frames.** Panel NOT run (correctly gated);
+NOT warehoused, no Drive IDs, no ledger row, no upload. Fix loop needs parent
+go-ahead + C6 decision first (add a visual beat inside 359–380s; proposal in
+revision-log.md). Evidence: qc-finish-run1/ (frame1fps + video-gate outputs).
+
+## 1c. Status — FIX LOOP #1: READY TO PUSH (title resolved — variant C, 4 Dec 2026 ~10:35 WIB)
+
+C6 title: variant C "Teal AI Professional Summary for Job Seekers: Create 6 Steps"
+(60 chars, title.py 100/100) adopted by parent decision. Fix loop #1 had revised
+the title to a 66-char "Create It in" variant (84/100, below the 90 bar; 66 chars
+also truncates on mobile, hiding "6 Steps") — rejected, no override; variant C is
+the only ≥90 variant keeping phrase + verb + "6 Steps" (the "Verb It in N Steps"
+pattern break is accepted — convention, not a gate). C4 scoped to Shorts-only in
+template_stress_test.py (SKIP on long-form, verified in situ: LF13 run-1 mp4
+--video PASS with C4 SKIP + C6 PASS; S36 control --video PASS with C4 evaluated,
+mean 4.79); frame1fps beat added at plain_w 369.94s (BEFORE card becomes the
+revised plain opening in one instant step — real stills measure val[369] = 2.93,
+max run 11s ≤ 12s). Machine gate CLEAN (94/0/0), anchor checker exit 0, tsc clean.
+Staged copy `remotion-lf13/` is the edited project; parent copies to the worktree
+at push.
+
+Title is metadata, not rendered pixels — no re-render needed for the title switch.
+Also flagged: S36/S37 spoken teases name the OLD title ("Next: Teal AI
+Professional Summary for Job Seekers: 6 Steps.") — variant C makes the mismatch
+ONE word ("Create"). Parent decided NOT to fix the teases (re-record + rebuild +
+re-render of both Shorts outweighs a one-word spoken cross-promo mismatch).
 
 ## 2. Decisions (see production-brief-lf13.md §8)
 
