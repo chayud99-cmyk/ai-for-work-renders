@@ -13,11 +13,16 @@
 //   HULL SHAPE (rule 13, 3D model fidelity — Bos 2026-12-04 16:30: a 3D model
 //   must match the real object; "mana ada kapal kotak dan lambungnya kotak"):
 //   the v1 hull was literally a box (all boxGeometry) and Bos rejected it.
-//   v2 builds the hull from a THREE.Shape plan-form outline + ExtrudeGeometry:
-//   pointed V bow + raked stem, widest amidships, tapered stern with a flat
-//   transom, curved/flared sides. The air pocket, waterline stripe and deck
-//   rim follow the same plan-form. Verified against a real-ship reference
-//   photo in local stills before the full render (see package §3).
+//   v2 built the hull from a THREE.Shape plan-form outline + ExtrudeGeometry
+//   (pointed V bow + raked stem, widest amidships, tapered stern with a flat
+//   transom, curved/flared sides) — but Bos paused the render at t=9.0 and
+//   said "masih kotak": an extrusion has only two vertex rings, so the side
+//   walls are flat quads and the broadside reads as a rectangle. v3 is a
+//   PARAMETRIC LOFT (station grid): sheer rising to the bow, rocker/forefoot,
+//   raked stem varying with height, V-section sides. The air pocket,
+//   waterline stripe and deck follow the same loft. Verified against a
+//   real-ship reference photo in local stills before the full render
+//   (see package §3).
 // - Displacement visualised honestly: when the ship settles, the water level
 //   rises 0.9 -> 0.97 (the ship pushes water aside = displaced volume).
 //
@@ -31,7 +36,7 @@ import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
-import { BufferAttribute, ExtrudeGeometry, Shape } from "three";
+import { BufferAttribute, BufferGeometry } from "three";
 import { C, FPS, H, W, guard, type P19Props, type Timeline } from "./timeline";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -59,88 +64,335 @@ const COIN_REST_Y = WATER_BOTTOM + 0.1; // -1.8 (coin thickness 0.09, tilted res
 const COIN_HELD_Y = 2.85;
 const SHIP_X = 1.15;
 
-// ---- Ship plan-form (top view): u = length axis (bow at -u), v = beam. ----
-// Pointed V bow, widest amidships, tapered stern with flat transom,
-// curved/flared sides. half: 0 = full outline, 1 = front half (v >= 0,
-// camera side — this half fades for the cutaway), -1 = back half (v <= 0).
-const HULL_LEN = 0.85; // half-length (footprint ~1.7 long, same as v1)
-const HULL_BEAM = 0.5; // half-beam amidships (footprint ~1.0 beam, same as v1)
-const HULL_STERN = 0.34; // half-beam at the transom
-const HULL_H = 0.66; // hull wall height (0.45..1.11, same as v1)
+// ---- Ship hull: PARAMETRIC LOFT (v3, fix loop #2) ----
+// v2 (plan-form outline + ExtrudeGeometry) failed at the broadside: an
+// extrusion has only TWO vertex rings, so the side walls are single flat
+// quads — rake/rocker only slant the end edges and CANNOT curve the side
+// profile. Bos paused the render at t=9.0 and said "masih kotak": flat
+// deck, straight vertical sides, flat bottom. The fix is a true loft: a
+// station grid (length x section) with, per station, a sheer curve (deck
+// height), a rocker curve (keel height), a raked stem (bow-tip x varies
+// with height) and a V-section (sides slope inward toward the keel).
+// Coordinate frame (unchanged from v2): hull walls span local y 0.45
+// (keel) .. 1.11 (deck) amidships, x -0.85 (bow tip) .. +0.85 (transom),
+// beam half +/-0.5 amidships. Footprint ~1.7 x 1.0 and waterline/draft
+// are unchanged (deck 1.11 amidships, keel 0.45 amidships).
+// Reference: general cargo vessel Angon at Gdynia (Wikimedia Commons,
+// CC BY-SA 4.0, photo by Niels Johannes) — sheer rising to the bow,
+// raked stem, forefoot + rocker, flared V-section at the bow.
 
-const hullShape = (halfLen: number, halfBeam: number, sternBeam: number, half: 0 | 1 | -1): Shape => {
-  const s = new Shape();
-  const bow = -halfLen;
-  const stern = halfLen;
-  if (half === 1) {
-    // front half: bow tip -> bow flare -> midships -> stern taper -> transom
-    // -> centreline back to the bow tip
-    s.moveTo(bow, 0);
-    s.quadraticCurveTo(bow * 0.82, halfBeam * 0.76, bow * 0.62, halfBeam * 0.95);
-    s.lineTo(halfLen * 0.35, halfBeam);
-    s.quadraticCurveTo(halfLen * 0.75, halfBeam, stern, sternBeam);
-    s.lineTo(stern, 0);
-    s.lineTo(bow, 0);
-  } else if (half === -1) {
-    // back half (mirror of the front half)
-    s.moveTo(bow, 0);
-    s.lineTo(stern, 0);
-    s.lineTo(stern, -sternBeam);
-    s.quadraticCurveTo(halfLen * 0.75, -halfBeam, halfLen * 0.35, -halfBeam);
-    s.lineTo(bow * 0.62, -halfBeam * 0.95);
-    s.quadraticCurveTo(bow * 0.82, -halfBeam * 0.76, bow, 0);
-  } else {
-    // full outline
-    s.moveTo(bow, 0);
-    s.quadraticCurveTo(bow * 0.82, halfBeam * 0.76, bow * 0.62, halfBeam * 0.95);
-    s.lineTo(halfLen * 0.35, halfBeam);
-    s.quadraticCurveTo(halfLen * 0.75, halfBeam, stern, sternBeam);
-    s.lineTo(stern, -sternBeam);
-    s.quadraticCurveTo(halfLen * 0.75, -halfBeam, halfLen * 0.35, -halfBeam);
-    s.lineTo(bow * 0.62, -halfBeam * 0.95);
-    s.quadraticCurveTo(bow * 0.82, -halfBeam * 0.76, bow, 0);
-  }
-  return s;
+type Pt = [number, number, number]; // [x, y, z] in ship-group local space
+
+const sstep = (x: number): number => {
+  const c = Math.min(1, Math.max(0, x));
+  return c * c * (3 - 2 * c);
 };
 
-// Extrude a plan-form shape into a vertical slab, then shape the SIDE
-// profile (the camera sees the ship broadside, so the plan taper alone is
-// invisible - the side profile must read as a ship too):
-// - raked stem: bow vertices lean aft as they rise (stem line ~17 deg off
-//   vertical at the tip, like a real cargo ship);
-// - rocker: the bottom edge rises toward bow and stern (the keel line
-//   climbs to meet the stem/transom instead of running flat).
-const extrudePlan = (halfLen: number, halfBeam: number, sternBeam: number, half: 0 | 1 | -1, depth: number,
-  opts: { rake?: number; rocker?: number; bend?: boolean } = {}): ExtrudeGeometry => {
-  const g = new ExtrudeGeometry(hullShape(halfLen, halfBeam, sternBeam, half), { depth, bevelEnabled: false });
-  g.rotateX(Math.PI / 2); // shape (u,v) -> (x=u, y=-w, z=v): plan flat, extrusion vertical-down
-  const rake = opts.rake ?? 0;
-  const rocker = opts.rocker ?? 0;
-  const pos = g.attributes.position as BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i);
-    let y = pos.getY(i); // local: -depth (bottom) .. 0 (top)
-    const t = (y + depth) / depth; // 0 at bottom, 1 at top
-    if (rake && x < -0.55) x += rake * t * Math.min(1, (-0.55 - x) / 0.3);
-    if (rocker) {
-      const end = Math.min(1, Math.max(0, (Math.abs(x) - 0.55) / 0.3));
-      // bottom edge only - except the thin bottom plate, which bends whole
-      if (opts.bend || y <= -depth + 0.001) y += rocker * end;
-    }
-    pos.setX(i, x);
-    pos.setY(i, y);
+// Plan-form half-beam SHAPE (normalised: 1.0 = half-beam amidships).
+// EXACTLY the v2 outline, as a function of u in [-1, 1] (bow at -1):
+// quadratic bow flare (bezier P0=(-1,0) P1=(-0.82,0.76) P2=(-0.62,0.95)),
+// straight mid-body to u=0.35, quadratic stern taper to 0.68 at the flat
+// transom (bezier P0=(0.35,1.0) P1=(0.75,1.0) P2=(1,0.68)).
+const beamShape = (u: number): number => {
+  if (u <= -0.62) {
+    // Bow bezier x(t) = -1 + 0.36t + 0.02t^2; invert for t, then b(t).
+    const t = (-0.36 + Math.sqrt(0.1296 + 0.08 * (1 + u))) / 0.04;
+    return 1.52 * t * (1 - t) + 0.95 * t * t;
   }
-  pos.needsUpdate = true;
+  if (u <= 0.35) return 0.95 + 0.05 * ((u + 0.62) / 0.97);
+  // Stern bezier x(t) = 0.35 + 0.8t - 0.15t^2; invert for t, then b(t).
+  const t = (-0.8 + Math.sqrt(0.64 + 0.6 * (0.35 - u))) / -0.3;
+  return 1.0 - 0.32 * t * t;
+};
+
+// Loft parameters, one set per part. deckBase/keelBase are the amidships
+// heights; deckBow/deckStern the sheer rise at bow/stern; keelBow/keelStern
+// the rocker rise; stemRake the bow-tip x shift at keel level (0 at deck).
+type LoftParams = {
+  halfLen: number;
+  halfBeam: number;
+  deckBase: number;
+  deckBow: number;
+  deckStern: number;
+  keelBase: number;
+  keelBow: number;
+  keelStern: number;
+  stemRake: number;
+};
+
+const HULL_P: LoftParams = {
+  halfLen: 0.85,
+  halfBeam: 0.5,
+  deckBase: 1.11,
+  deckBow: 0.16,
+  deckStern: 0.06,
+  keelBase: 0.45,
+  keelBow: 0.4,
+  keelStern: 0.17,
+  stemRake: 0.23, // deck tip x=-0.85, keel stem x=-0.62
+};
+const AIR_P: LoftParams = {
+  halfLen: 0.72,
+  halfBeam: 0.42,
+  deckBase: 1.03, // hull deck - 0.08
+  deckBow: 0.13,
+  deckStern: 0.05,
+  keelBase: 0.5, // hull keel + 0.05
+  keelBow: 0.32,
+  keelStern: 0.13,
+  stemRake: 0.23,
+};
+
+// Sheer (deck line) and rocker (keel line) at station u.
+const deckYAt = (P: LoftParams, u: number): number =>
+  P.deckBase + P.deckBow * sstep((-0.35 - u) / 0.65) + P.deckStern * sstep((u - 0.35) / 0.65);
+const keelYAt = (P: LoftParams, u: number): number =>
+  P.keelBase + P.keelBow * sstep((-0.2 - u) / 0.8) + P.keelStern * sstep((u - 0.5) / 0.5);
+
+// V-section: depth fraction d (0 = deck, 1 = keel) -> half-beam fraction.
+// Deck edge 1.0, upper bilge 0.78, lower bilge 0.38, keel 0 — the broadside
+// is NOT a flat vertical wall.
+const SECTION_D = [0, 1 / 3, 2 / 3, 1];
+const zfracAt = (d: number): number => {
+  if (d <= 1 / 3) return 1.0 - 0.22 * (d / (1 / 3));
+  if (d <= 2 / 3) return 0.78 - 0.4 * ((d - 1 / 3) / (1 / 3));
+  return 0.38 - 0.38 * ((d - 2 / 3) / (1 / 3));
+};
+
+// One section point of the loft at station u, depth fraction d, side +1/-1.
+// y follows the section curve (d^0.9: slightly fuller low down); x gets the
+// raked-stem shift near the bow (0 at deck, full stemRake at keel, smooth
+// curve, fading out by u=-0.5 so the mid-body is untouched).
+const loftPoint = (P: LoftParams, u: number, d: number, side: 1 | -1): Pt => {
+  const deckY = deckYAt(P, u);
+  const keelY = keelYAt(P, u);
+  const y = deckY - (deckY - keelY) * Math.pow(d, 0.9);
+  const z = side * P.halfBeam * beamShape(u) * zfracAt(d);
+  const w = sstep((-0.5 - u) / 0.5);
+  const x = u * P.halfLen + P.stemRake * w * Math.pow(d, 1.35);
+  return [x, y, z];
+};
+
+// Build a BufferGeometry from a station grid: stations along u, points
+// across the section. Winding 'a': tris (a,b,d),(b,c,d); 'b': (a,d,b),(b,d,c)
+// with a=v[i][j], b=v[i+1][j], c=v[i+1][j+1], d=v[i][j+1]. The winding is
+// chosen per grid so computeVertexNormals points OUTWARD (a wrongly wound
+// grid renders black — check the stills).
+const gridGeometry = (
+  stations: number[],
+  pointsAt: (u: number) => Pt[],
+  winding: "a" | "b",
+): BufferGeometry => {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const m = pointsAt(stations[0]).length;
+  for (const u of stations) {
+    for (const p of pointsAt(u)) pos.push(p[0], p[1], p[2]);
+  }
+  for (let i = 0; i < stations.length - 1; i++) {
+    for (let j = 0; j < m - 1; j++) {
+      const a = i * m + j;
+      const b = (i + 1) * m + j;
+      const c = (i + 1) * m + j + 1;
+      const d = i * m + j + 1;
+      if (winding === "a") idx.push(a, b, d, b, c, d);
+      else idx.push(a, d, b, b, d, c);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
   return g;
 };
 
-// Static hull geometries (built once at module load).
-const GEO_HULL_FRONT = extrudePlan(HULL_LEN, HULL_BEAM, HULL_STERN, 1, HULL_H, { rake: 0.2, rocker: 0.18 });
-const GEO_HULL_BACK = extrudePlan(HULL_LEN, HULL_BEAM, HULL_STERN, -1, HULL_H, { rake: 0.2, rocker: 0.18 });
-const GEO_BOTTOM = extrudePlan(HULL_LEN, HULL_BEAM, HULL_STERN, 0, 0.08, { rake: 0.2, rocker: 0.18, bend: true });
-const GEO_AIR = extrudePlan(0.72, 0.42, 0.28, 0, 0.5, { rake: 0.2 });
-const GEO_STRIPE = extrudePlan(0.87, 0.51, 0.35, 0, 0.07, { rake: 0.2 });
-const GEO_DECK = extrudePlan(0.89, 0.54, 0.36, 0, 0.06, { rake: 0.2 });
+// Merge several grid/triangle geometries into one (vertices NOT shared
+// across parts, so edges between parts stay crisp).
+const mergeGeometries = (parts: BufferGeometry[]): BufferGeometry => {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  let base = 0;
+  for (const g of parts) {
+    const p = g.attributes.position as BufferAttribute;
+    for (let i = 0; i < p.count; i++) pos.push(p.getX(i), p.getY(i), p.getZ(i));
+    const gi = g.getIndex();
+    if (gi) for (let i = 0; i < gi.count; i++) idx.push(gi.getX(i) + base);
+    base += p.count;
+    g.dispose();
+  }
+  const out = new BufferGeometry();
+  out.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
+  out.setIndex(idx);
+  out.computeVertexNormals();
+  return out;
+};
+
+// Flat transom cap at u=1: fan from the deck-centreline point E over the
+// section (deck edge -> keel). Outward normal is +x (aft) for both halves.
+const transomCap = (P: LoftParams, side: 1 | -1): BufferGeometry => {
+  const u = 1;
+  const A = loftPoint(P, u, 0, side);
+  const B = loftPoint(P, u, 1 / 3, side);
+  const C = loftPoint(P, u, 2 / 3, side);
+  const D = loftPoint(P, u, 1, side);
+  const E: Pt = [P.halfLen, deckYAt(P, u), 0];
+  const tris: Pt[][] =
+    side === 1
+      ? [[E, A, B], [E, B, C], [E, C, D]]
+      : [[E, B, A], [E, C, B], [E, D, C]];
+  const pos: number[] = [];
+  for (const t of tris) for (const p of t) pos.push(p[0], p[1], p[2]);
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
+  g.computeVertexNormals();
+  return g;
+};
+
+// Stations: cosine-spaced (denser at bow/stern where the curves run).
+const STATIONS: number[] = Array.from({ length: 17 }, (_, i) => -Math.cos((Math.PI * i) / 16));
+
+// Hull side shell of one half: section deck edge -> keel (4 pts).
+// Front half (camera side, z >= 0): winding 'b' -> outward (+z, down-tilted).
+// Back half (z <= 0): winding 'a' -> outward (-z, down-tilted).
+const shellPoints = (side: 1 | -1) => (u: number): Pt[] =>
+  SECTION_D.map((d) => loftPoint(HULL_P, u, d, side));
+
+// Longitudinal cut face at z=0 (front half only): keel line -> deck
+// centreline. This is the face the camera sees through the faded front
+// half during the cutaway; winding 'a' -> normal +z (toward the camera).
+const cutPoints = (u: number): Pt[] => {
+  const deckY = deckYAt(HULL_P, u);
+  const keelY = keelYAt(HULL_P, u);
+  const w = sstep((-0.5 - u) / 0.5);
+  return [
+    [u * HULL_P.halfLen + HULL_P.stemRake * w, keelY, 0],
+    [u * HULL_P.halfLen, deckY, 0],
+  ];
+};
+
+// Static hull geometries (built once at module load). The loft closes at
+// the keel (both halves meet at the keel line), so there is no bottom
+// plate any more — GEO_BOTTOM is gone.
+const GEO_HULL_FRONT = mergeGeometries([
+  gridGeometry(STATIONS, shellPoints(1), "b"),
+  gridGeometry(STATIONS, cutPoints, "a"),
+  transomCap(HULL_P, 1),
+]);
+const GEO_HULL_BACK = mergeGeometries([
+  gridGeometry(STATIONS, shellPoints(-1), "a"),
+  transomCap(HULL_P, -1),
+]);
+
+// Air pocket inside the hull: full V-section (port deck -> keel -> starboard
+// deck, 7 pts), winding 'a' -> outward. Top cap closes it (hidden under
+// the deck, but keeps the solid honest from the cutaway angle).
+const airSectionPoints = (u: number): Pt[] => [
+  loftPoint(AIR_P, u, 0, -1),
+  loftPoint(AIR_P, u, 1 / 3, -1),
+  loftPoint(AIR_P, u, 2 / 3, -1),
+  loftPoint(AIR_P, u, 1, 1), // keel (z=0 either side)
+  loftPoint(AIR_P, u, 2 / 3, 1),
+  loftPoint(AIR_P, u, 1 / 3, 1),
+  loftPoint(AIR_P, u, 0, 1),
+];
+const airTopPoints = (u: number): Pt[] => {
+  const b = AIR_P.halfBeam * beamShape(u);
+  return [-1, -0.5, 0, 0.5, 1].map((f) => [u * AIR_P.halfLen, deckYAt(AIR_P, u), f * b] as Pt);
+};
+const GEO_AIR = mergeGeometries([
+  gridGeometry(STATIONS, airSectionPoints, "a"),
+  gridGeometry(STATIONS, airTopPoints, "b"),
+]);
+
+// Deck: top surface following the sheer at deckY+0.05 (0.05 rim above the
+// hull top edge, same as v2's 1.10..1.16 rim) with a slight 1.04 overhang,
+// plus flared side bands from the hull's deck edge (z=+/-b, deckY) up to
+// the rim top (z=+/-1.04b, deckY+0.05) — the flare closes the seam between
+// shell and deck. Transom band closes the stern end.
+const deckTopPoints = (u: number): Pt[] => {
+  const b = 1.04 * HULL_P.halfBeam * beamShape(u);
+  return [-1, -0.5, 0, 0.5, 1].map((f) => [u * HULL_P.halfLen, deckYAt(HULL_P, u) + 0.05, f * b] as Pt);
+};
+const deckBandPoints = (side: 1 | -1) => (u: number): Pt[] => {
+  const b = HULL_P.halfBeam * beamShape(u);
+  const deckY = deckYAt(HULL_P, u);
+  return [
+    [u * HULL_P.halfLen, deckY, side * b],
+    [u * HULL_P.halfLen, deckY + 0.05, side * 1.04 * b],
+  ];
+};
+const deckTransom = (): BufferGeometry => {
+  const u = 1;
+  const b = 1.04 * HULL_P.halfBeam * beamShape(u);
+  const y0 = deckYAt(HULL_P, u);
+  const y1 = y0 + 0.05;
+  const x = HULL_P.halfLen;
+  const BL: Pt = [x, y0, -b];
+  const BR: Pt = [x, y0, b];
+  const TR: Pt = [x, y1, b];
+  const TL: Pt = [x, y1, -b];
+  const pos: number[] = [];
+  for (const p of [BL, TR, BR, BL, TL, TR]) pos.push(p[0], p[1], p[2]);
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
+  g.computeVertexNormals();
+  return g;
+};
+const GEO_DECK = mergeGeometries([
+  gridGeometry(STATIONS, deckTopPoints, "b"),
+  gridGeometry(STATIONS, deckBandPoints(1), "a"),
+  gridGeometry(STATIONS, deckBandPoints(-1), "b"),
+  deckTransom(),
+]);
+
+// Waterline stripe: thin band at waterline height following the sheer
+// (top edge 0.075 below deck, bottom edge 0.145 below deck — v2's
+// 0.965..1.035 amidships), offset 1.02x proud of the hull surface and
+// 1.02x longer so it pokes out at bow/stern like v2's 0.87 slab.
+// Built as a closed solid: two side bands + top/bottom plan surfaces +
+// transom band.
+const STRIPE_TOP_OFF = 0.075;
+const STRIPE_BOT_OFF = 0.145;
+const stripeEdge = (u: number, yOff: number, side: 1 | -1): Pt => {
+  const deckY = deckYAt(HULL_P, u);
+  const keelY = keelYAt(HULL_P, u);
+  const d = Math.pow(yOff / (deckY - keelY), 1 / 0.9);
+  const z = side * 1.02 * HULL_P.halfBeam * beamShape(u) * zfracAt(d);
+  const w = sstep((-0.5 - u) / 0.5);
+  const x = u * 0.87 + HULL_P.stemRake * w * Math.pow(d, 1.35);
+  return [x, deckY - yOff, z];
+};
+const stripeBandPoints = (side: 1 | -1) => (u: number): Pt[] => [
+  stripeEdge(u, STRIPE_TOP_OFF, side),
+  stripeEdge(u, STRIPE_BOT_OFF, side),
+];
+const stripePlanPoints = (yOff: number) => (u: number): Pt[] => {
+  const e = stripeEdge(u, yOff, 1);
+  return [-1, -0.5, 0, 0.5, 1].map((f) => [e[0], e[1], f * e[2]] as Pt);
+};
+const stripeTransom = (): BufferGeometry => {
+  const u = 1;
+  const top = stripeEdge(u, STRIPE_TOP_OFF, 1);
+  const bot = stripeEdge(u, STRIPE_BOT_OFF, 1);
+  const x = top[0];
+  const BL: Pt = [x, bot[1], -bot[2]];
+  const BR: Pt = [x, bot[1], bot[2]];
+  const TR: Pt = [x, top[1], top[2]];
+  const TL: Pt = [x, top[1], -top[2]];
+  const pos: number[] = [];
+  for (const p of [BL, TR, BR, BL, TL, TR]) pos.push(p[0], p[1], p[2]);
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
+  g.computeVertexNormals();
+  return g;
+};
+const GEO_STRIPE = mergeGeometries([
+  gridGeometry(STATIONS, stripeBandPoints(1), "b"),
+  gridGeometry(STATIONS, stripeBandPoints(-1), "a"),
+  gridGeometry(STATIONS, stripePlanPoints(STRIPE_TOP_OFF), "b"),
+  gridGeometry(STATIONS, stripePlanPoints(STRIPE_BOT_OFF), "a"),
+  stripeTransom(),
+]);
 
 // Water surface height: rises when the ship settles (displacement).
 const surfaceY = (A: Record<string, number>, t: number): number =>
@@ -342,25 +594,28 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
       <Bubbles t={t} coinUnder={coinUnder} />
 
       {/* Interior light: makes the air pocket inside the hull visibly glow
-          during the hull beat (the cutaway alone read as a pale grey box). */}
-      <pointLight position={[SHIP_X, 0.83 + shipY(A, t), 0.4]} intensity={glow * 2.2} color="#66AAFF" distance={3.5} />
+          during the hull beat (the cutaway alone read as a pale grey box).
+          v3 fix-loop-#2 glow fix: light moved DOWN to mid-pocket (0.68) so
+          it lights the sloped V-section front face incl. the submerged
+          lower half, and intensity raised — the lofted pocket's sloped face
+          catches far less of a high light than v2's flat vertical face. */}
+      <pointLight position={[SHIP_X, 0.68 + shipY(A, t), 0.42]} intensity={glow * 4.5} color="#66AAFF" distance={3.5} />
 
       {/* The steel ship: hollow hull enclosing air (the air is the point).
-          v2 hull: REAL ship plan-form (extruded outline, NOT boxes) — pointed
-          V bow + raked stem, widest amidships, tapered stern, curved sides.
+          v3 hull: PARAMETRIC LOFT (station grid, NOT boxes, NOT an extrusion)
+          — sheer rising to the bow, rocker/forefoot, raked stem, V-section
+          sides. The loft closes at the keel, so there is no bottom plate.
           The hull is split into a FRONT half (camera side) and a BACK half:
           the FRONT half is the cutaway — it fades to 25% opacity during the
-          hull beat so the glowing air pocket inside becomes visible. */}
+          hull beat so the glowing air pocket inside becomes visible. All
+          loft geometries are built in absolute ship-local coords, so every
+          mesh sits at [0,0,0]. */}
       <group position={[SHIP_X, shipY(A, t), 0]}>
-        {/* hull bottom plate (plan-form, 0.41..0.49) */}
-        <mesh position={[0, 0.49, 0]} geometry={GEO_BOTTOM} castShadow receiveShadow>
-          <meshStandardMaterial color={C.steel} roughness={0.35} metalness={0.65} />
-        </mesh>
         {/* hull walls: back half (opaque) + front half (cutaway fade) */}
-        <mesh position={[0, 1.11, 0]} geometry={GEO_HULL_BACK} castShadow receiveShadow>
+        <mesh position={[0, 0, 0]} geometry={GEO_HULL_BACK} castShadow receiveShadow>
           <meshStandardMaterial color={C.steel} roughness={0.35} metalness={0.65} />
         </mesh>
-        <mesh position={[0, 1.11, 0]} geometry={GEO_HULL_FRONT} castShadow receiveShadow>
+        <mesh position={[0, 0, 0]} geometry={GEO_HULL_FRONT} castShadow receiveShadow>
           <meshStandardMaterial
             color={C.steel}
             roughness={0.35}
@@ -370,23 +625,41 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
           />
         </mesh>
         {/* waterline stripe (painted on the hull, rides with the ship) */}
-        <mesh position={[0, 1.035, 0]} geometry={GEO_STRIPE} castShadow={false}>
+        <mesh position={[0, 0, 0]} geometry={GEO_STRIPE} castShadow={false}>
           <meshStandardMaterial color="#B03A2E" roughness={0.5} metalness={0.2} />
         </mesh>
-        {/* air pocket inside the hull — glows during the hull beat */}
-        <mesh position={[0, 1.08, 0]} geometry={GEO_AIR}>
+        {/* air pocket inside the hull — glows during the hull beat.
+            v3 fix-loop-#2 glow fix (round 2): renderOrder={-1} is the
+            actual fix — the transparent front shell (depthWrite default
+            true) rendered before the pocket and depth-rejected it, so
+            the pocket contributed ZERO pixels at any brightness
+            (proven: solid red, emissive 5, opacity 1 was invisible
+            until renderOrder -1). Pocket now renders first (it IS the
+            innermost surface), the faded shell + water blend over it.
+            Emissive 0.9 -> 2.6, opacity 0.3+0.35*glow -> 0.3+0.65*glow:
+            the sloped V-section face reads dim through the faded shell
+            + water box, so the stronger view-independent emissive and
+            higher opacity stop the dark interior bleeding through.
+            Opacity base stays 0.3 (original v3): the 30% pale-blue
+            pocket IS the visible submerged hull at t=9 — dropping the
+            base to 0 made the submerged hull vanish to plain water
+            (proven by one-lever-at-a-time stills).
+            side stays FrontSide (winding verified correct — DoubleSide
+            test changed nothing). */}
+        <mesh position={[0, 0, 0]} geometry={GEO_AIR} renderOrder={-1}>
           <meshStandardMaterial
             color={C.airPocket}
             roughness={0.15}
             metalness={0}
             transparent
-            opacity={0.3 + glow * 0.35}
+            opacity={0.3 + glow * 0.65}
             emissive="#66AAFF"
-            emissiveIntensity={glow * 0.9}
+            emissiveIntensity={glow * 2.6}
+            depthWrite={false}
           />
         </mesh>
-        {/* deck rim (plan-form, 1.10..1.16) */}
-        <mesh position={[0, 1.16, 0]} geometry={GEO_DECK} castShadow>
+        {/* deck rim (loft, follows the sheer, 1.10..1.16 amidships) */}
+        <mesh position={[0, 0, 0]} geometry={GEO_DECK} castShadow>
           <meshStandardMaterial color={C.steelDark} roughness={0.4} metalness={0.6} />
         </mesh>
         {/* superstructure + bridge windows + funnel */}
@@ -513,3 +786,4 @@ export const P19: React.FC<P19Props> = ({ tl }) => {
     </AbsoluteFill>
   );
 };
+
