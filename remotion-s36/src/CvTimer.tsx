@@ -2,7 +2,7 @@ import React from "react";
 import { C, FONT_M, FONT_U } from "./tokens";
 import { L, UPPER_BODY_H } from "./layout";
 import { Anch } from "./timeline";
-import { clamp, pulse, ramp } from "./anim";
+import { clamp, pulse, ramp, win } from "./anim";
 
 // Lower half of the split screen: Maya's CV + the recruiter-skim timer (the problem).
 // FIX LOOP #2 (2026-12-04): frame-0 redesign moved this panel from the upper half (460-920)
@@ -40,6 +40,19 @@ export const CvTimer: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const stepsLeft = 3 - done;
   // The blank title box flashes danger when the hook asks which role the recruiter will guess.
   const flash = ramp(t, A.flip_w, 0.1) * (1 - ramp(t, A.flip_w + 0.3, 0.5));
+  // FIX LOOP #4 (2026-12-04, qc_frame1fps FAIL + Super VL payoff 3-5s): the danger flash
+  // grows from the title-box border to a panel-wide wash. Render #3 lost the frame-0
+  // fade beat (interval 0: 2.43 -> 0.22), so the first big beat was at t=7 and the
+  // opening run was 7s (max 6s). The wash reuses the flash timing (on at flip_w 3.74,
+  // off by 4.54), so interval 3-4s sees it turn ON and interval 4-5s sees it turn OFF:
+  // two beats, and the t=4 tile shows a salmon CV panel, visible payoff proof at 3-5s.
+  // Opacity-only, zero jitter, no new anchor.
+  const wash = 0.12 * flash;
+  // FIX LOOP #4 (2026-12-04, Gemini 1 static 23-28s): the title box pulses success-green
+  // as the voice says "target" (recap_w + 1.02 = 26.32). The title is what tells the
+  // reader the role. Peak lands on the t=27 frame, so intervals 26-27s (on) and 27-28s
+  // (off) both see it. Opacity-only, zero jitter, no new anchor.
+  const rolePulse = win(t, A.recap_w + 1.02, A.recap_w + 2.02, 0.15);
   const highlight = t >= A.recap_w && t < A.sub_w;
   const saved = t >= A.save2_click;
 
@@ -105,6 +118,12 @@ export const CvTimer: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             </div>
             {/* danger flash on the blank box when the hook asks which role the recruiter will guess */}
             <div style={{ position: "absolute", inset: -2, borderRadius: 16, border: `3px solid ${C.danger}`, opacity: flash, pointerEvents: "none" }} />
+            {/* FIX LOOP #4: success pulse at the recap (rolePulse, see above) - the title box
+                briefly frames green as the voice says "target" */}
+            <div style={{ position: "absolute", inset: 0, borderRadius: 16, background: C.success,
+              opacity: 0.10 * rolePulse, pointerEvents: "none" }} />
+            <div style={{ position: "absolute", inset: -2, borderRadius: 16, border: `3px solid ${C.success}`,
+              opacity: rolePulse, pointerEvents: "none" }} />
           </div>
           <div style={{ position: "absolute", left: 24, top: 198, fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.inkDim }}>
             PROFESSIONAL SUMMARY
@@ -121,6 +140,9 @@ export const CvTimer: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
           </div>
         </div>
       </div>
+      {/* FIX LOOP #4: panel-wide danger wash at the flip (wash, see above) - tints the whole
+          CV panel salmon while the hook asks which role the recruiter will guess */}
+      <div style={{ position: "absolute", inset: 0, background: C.danger, opacity: wash, pointerEvents: "none" }} />
     </div>
   );
 };

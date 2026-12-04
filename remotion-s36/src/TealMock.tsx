@@ -101,12 +101,19 @@ export const TealMock: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             Maya · maya@email.com
           </div>
           <div style={{ position: "absolute", left: 700, top: 20, opacity: 1 }}><Check /></div>
-          {/* the Target Titles section is selected at target_w, the field takes focus at field_open */}
-          <div style={{ position: "absolute", left: 0, top: 92, width: P.w, height: 100, background: C.lineSoft,
-            opacity: 0.5 * ramp(t, A.target_w, 0.2) }} />
+          {/* FIX LOOP #4 (2026-12-04, Gemini 1 static 8-12s): the section band is now full
+              strength (was 0.5 opacity, too subtle to see at 1fps) and covers the label +
+              field (88-196). It lands at target_w 9.42 as the voice says "find Target Titles". */}
+          <div style={{ position: "absolute", left: 0, top: 88, width: P.w, height: 108, background: C.lineSoft,
+            opacity: ramp(t, A.target_w, 0.2) }} />
           <RowLabel x={24} y={96} text="Target Titles" />
           <div style={{ position: "absolute", left: 24, top: 132, width: 560, height: 56, borderRadius: 16, boxSizing: "border-box",
             background: C.surface, border: `2px dashed ${C.lineStrong}` }}>
+            {/* FIX LOOP #4: light ochre fill as the field takes focus at field_open 10.46
+                ("beneath Contact Information"), paired with the existing border. Same
+                in/out timing as the border; text draws on top of the tint. */}
+            <div style={{ position: "absolute", inset: 0, borderRadius: 16, background: C.ochre,
+              opacity: 0.25 * ramp(t, A.field_open, 0.15) * (1 - ramp(t, A.type_start, 0.15)), pointerEvents: "none" }} />
             <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 16,
               fontFamily: FONT_U, fontWeight: 400, fontSize: 28, color: C.muted }}>
               Add a target title
@@ -267,6 +274,14 @@ export const TealMock: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
               Free plan: 2 AI summary credits · 1 used · 1 left
             </div>
           </div>
+          {/* FIX LOOP #4 (2026-12-04, Gemini 1 static 23-28s): the credits bar pulses as the
+              voice says "two" (credits_w + 1.04 = 23.84). Ochre frame + warm lighten, in/out
+              over ~1s (win); peak lands on the t=24 frame, so intervals 23-24s (on) and
+              24-25s (off) both see it. Opacity-only, zero jitter, no new anchor. */}
+          <div style={{ position: "absolute", left: 0, top: 240, width: P.w, height: 40, background: C.ochre,
+            opacity: 0.18 * win(t, A.credits_w + 1.04, A.credits_w + 2.04, 0.15), pointerEvents: "none" }} />
+          <div style={{ position: "absolute", left: 0, top: 240, width: P.w, height: 40, boxSizing: "border-box",
+            border: `4px solid ${C.ochre}`, opacity: win(t, A.credits_w + 1.04, A.credits_w + 2.04, 0.15), pointerEvents: "none" }} />
           <div style={{ position: "absolute", left: 130, top: 292, width: 520, height: 48, borderRadius: 24,
             background: subClicked > 0 ? C.dark : C.ochre, display: "flex", alignItems: "center", justifyContent: "center",
             fontFamily: FONT_U, fontWeight: 700, fontSize: 36, color: subClicked > 0 ? C.onDark : C.ink,

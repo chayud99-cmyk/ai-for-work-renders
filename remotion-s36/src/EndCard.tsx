@@ -22,6 +22,17 @@ export const EndCard: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
         <div>{w("nt_summary", "Summary")}{w("nt_for", "for")}{w("nt_job", "Job")}{w("nt_seekers", "Seekers:")}</div>
         <div>{w("nt_six", "6")}{w("nt_steps", "Steps")}</div>
       </div>
+      {/* FIX LOOP #4 (2026-12-04, Super VL ending CTA): a Subscribe pill on the end card.
+          The spoken Subscribe CTA lives at 29.14-31.26, but the end card (31.26-35.78)
+          showed only the next title. The last frame a viewer sees now carries one clear
+          action. Visual only, no script change. Ochre pill on the dark card, below the
+          title (ends ~892), above the subtitle band (1400-1500). */}
+      <div style={{ position: "absolute", left: 360, top: 1020, width: 360, height: 80, borderRadius: 40,
+        background: C.ochre, display: "flex", alignItems: "center", justifyContent: "center",
+        fontFamily: FONT_U, fontWeight: 700, fontSize: 40, color: C.ink,
+        opacity: ramp(t, A.next_start + 0.3, 0.25) }}>
+        Subscribe
+      </div>
     </div>
   );
 };
