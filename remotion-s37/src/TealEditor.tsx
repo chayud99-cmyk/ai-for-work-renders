@@ -17,12 +17,27 @@ import { pulse, ramp } from "./anim";
 // RAN IN THE TOOL: N. The mock is recreated from the Help Center docs + Teal's official
 // tutorial videos; unverified labels are marked here, never presented as captured screens.
 // Panel coordinates are relative to the panel (below the 52px title bar).
+// FIX LOOP #1 continued (2026-12-04, H1 frame-0 redesign, parent decision joint with S36):
+// panel is 900-1380 (body 428px), so every layer is reflowed from the 728px body it was
+// built for. Compressed JobBlock (shared hook/editor, one geometry, no jump at 9.72s);
+// hook and editor share one inline button row (y168-212); suggestion cards 62px/22px;
+// audit rail rows one line each; credit row one line (label + 5 squares); final layer
+// drops the un-narrated "Before" recap. Hook, title, script, ground and story shape
+// unchanged. TIPS recomputed for the new button positions (see below).
 const P = L.panel;
 const abs = (x: number, y: number) => ({ x: P.x + x, y: P.y + L.titleBar + y });
+// FIX LOOP #1 continued (2026-12-04, H1 redesign: panel 900-1380, compressed JobBlock,
+// inline button row at body y168-212, final Save button at body y132-176):
+// select tip lands in the bullet box right padding (box body y92-160, text ends x~600);
+// improve tip lands in the Improve button right padding (button x670-930, body y168-212);
+// save tip lands in the Save button right padding (button x630-930, body y132-176);
+// sub tip unchanged (subscribe button unmoved). All tips x 785..905, so every cursor
+// transit from PARK (880,1750) stays inside x 785..905, clear of the phone-sim band
+// and of the subtitle words (max x~680).
 export const TIPS = {
-  select: abs(880, 160),
-  improve: abs(905, 242),
-  save: abs(905, 196),
+  select: abs(880, 126),
+  improve: abs(905, 190),
+  save: abs(905, 156),
   sub: abs(785, 252),
 };
 
@@ -70,7 +85,10 @@ const Cross: React.FC = () => (
 
 const Layer: React.FC<{ t: number; t0: number; t1: number; children: React.ReactNode }> = ({ t, t0, t1, children }) => {
   if (t < t0 || t > t1 + 0.2) return null;
-  const op = ramp(t, t0, 0.2);
+  // FIX LOOP #1 continued (2026-12-04, frame-0 literal issue): the hook layer (t0 0) is
+  // FULLY VISIBLE at t=0. The old ramp(t, 0, 0.2) left the whole sheet empty at frame 0.
+  // Later layers keep their 0.2s entrance fade.
+  const op = t0 === 0 ? 1 : ramp(t, t0, 0.2);
   return <div style={{ position: "absolute", left: 0, top: L.titleBar, width: P.w, height: BODY_H, background: C.surface, opacity: op }}>{children}</div>;
 };
 
@@ -86,21 +104,26 @@ const Btn: React.FC<{ x: number; y: number; w: number; h: number; fill: string; 
 );
 
 // The job block: label + title + company + duty bullet. Shared by the hook and editor layers.
+// FIX LOOP #1 continued (2026-12-04, H1 redesign): COMPRESSED to fit the 428px sheet body.
+// Label 24px at y6, title 30px at y28, company 24px at y62, bullet box y92-160 (24px text,
+// 2 lines). Widths measured with PIL: title 329px, company 293px, bullet lines 450/360px,
+// all inside the 780px safe zone. The geometry is IDENTICAL in the hook and editor layers
+// (one component), so there is no jump at the 9.72s layer change.
 const JobBlock: React.FC<{ t: number; A: Anch; selected: boolean; stampOp: number }> = ({ t, A, selected, stampOp }) => (
   <>
-    <Lbl x={150} y={10} text="Work experience" />
-    <div style={{ position: "absolute", left: 150, top: 38, fontFamily: FONT_U, fontWeight: 700, fontSize: 34, color: C.ink, lineHeight: 1.1 }}>
+    <Lbl x={150} y={6} text="Work experience" size={24} />
+    <div style={{ position: "absolute", left: 150, top: 28, fontFamily: FONT_U, fontWeight: 700, fontSize: 30, color: C.ink, lineHeight: 1.1 }}>
       Administrative Assistant
     </div>
-    <div style={{ position: "absolute", left: 150, top: 80, fontFamily: FONT_U, fontWeight: 500, fontSize: 28, color: C.muted, lineHeight: 1.1 }}>
+    <div style={{ position: "absolute", left: 150, top: 62, fontFamily: FONT_U, fontWeight: 500, fontSize: 24, color: C.muted, lineHeight: 1.1 }}>
       Northside Community Clinic
     </div>
-    <div style={{ position: "absolute", left: 150, top: 120, width: 780, height: 80, borderRadius: 20, boxSizing: "border-box",
+    <div style={{ position: "absolute", left: 150, top: 92, width: 780, height: 68, borderRadius: 20, boxSizing: "border-box",
       border: selected ? `2px solid ${C.ochre}` : "2px solid transparent" }}>
-      <div style={{ position: "absolute", left: 0, top: 0, fontFamily: FONT_U, fontWeight: 500, fontSize: 28, color: C.ink, lineHeight: 1.3 }}>
+      <div style={{ position: "absolute", left: 0, top: 0, fontFamily: FONT_U, fontWeight: 500, fontSize: 24, color: C.ink, lineHeight: 1.3 }}>
         <span style={{ color: C.muted }}>•&nbsp;&nbsp;</span>{DUTY_LINES[0]}
       </div>
-      <div style={{ position: "absolute", left: 0, top: 38, fontFamily: FONT_U, fontWeight: 500, fontSize: 28, color: C.ink, lineHeight: 1.3 }}>
+      <div style={{ position: "absolute", left: 0, top: 31, fontFamily: FONT_U, fontWeight: 500, fontSize: 24, color: C.ink, lineHeight: 1.3 }}>
         <span style={{ color: C.muted }}>&nbsp;&nbsp;&nbsp;&nbsp;</span>{DUTY_LINES[1]}
       </div>
       {/* DUTY ONLY stamp: the frame-0 payoff besides the headline. It fades in on the spoken
@@ -117,7 +140,10 @@ const JobBlock: React.FC<{ t: number; A: Anch; selected: boolean; stampOp: numbe
 
 // One AI suggestion card. Ghost slot (dashed outline) until it lands, then an ochre landing
 // flash; the card text is never typed out (no keyboard sound anywhere).
-const SugCard: React.FC<{ t: number; landAt: number; n: string; children: React.ReactNode; mark?: React.ReactNode; h?: number }> = ({ t, landAt, n, children, mark, h = 88 }) => {
+// FIX LOOP #1 continued (2026-12-04, H1 redesign): 62px tall, 22px text (PIL-measured:
+// option 2 wraps to 2 lines at 22px, 2 lines = 57px, fits the 62px card; options 1 and 3
+// are 1 line at 22px and centre vertically). S36 precedent floor for mock body text is 22px.
+const SugCard: React.FC<{ t: number; landAt: number; n: string; children: React.ReactNode; mark?: React.ReactNode; h?: number }> = ({ t, landAt, n, children, mark, h = 62 }) => {
   const landed = ramp(t, landAt, 0.2);
   const flash = ramp(t, landAt, 0.1) * (1 - ramp(t, landAt + 0.2, 0.6));
   return (
@@ -128,7 +154,7 @@ const SugCard: React.FC<{ t: number; landAt: number; n: string; children: React.
         <div style={{ position: "absolute", inset: 0, borderRadius: 20, background: C.lineSoft, boxSizing: "border-box" }} />
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 20, paddingRight: 20, gap: 16 }}>
           <div style={{ fontFamily: FONT_M, fontWeight: 500, fontSize: 28, color: C.muted, flex: "none" }}>{n}</div>
-          <div style={{ flex: 1, fontFamily: FONT_U, fontWeight: 600, fontSize: 26, color: C.ink, lineHeight: 1.3 }}>{children}</div>
+          <div style={{ flex: 1, fontFamily: FONT_U, fontWeight: 600, fontSize: 22, color: C.ink, lineHeight: 1.3 }}>{children}</div>
           {mark}
         </div>
       </div>
@@ -182,10 +208,12 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
       return (
         <>
           <JobBlock t={t} A={A} selected={false} stampOp={stampOp} />
-          <Btn x={630} y={216} w={300} h={52} fill={improveFill} color={C.ink} label="Improve with AI" size={30} op={improveOp} />
-          <div style={{ position: "absolute", left: 150, top: 284, fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.muted }}>
+          {/* Button row y168-212: sub-line left, Improve button right (260x44). The SAME row
+              geometry as the editor layer, so the button does not jump at the 9.72s change. */}
+          <div style={{ position: "absolute", left: 150, top: 176, fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.muted }}>
             3 AI options · 5 free credits
           </div>
+          <Btn x={670} y={168} w={260} h={44} fill={improveFill} color={C.ink} label="Improve with AI" size={30} op={improveOp} />
         </>
       );
     }
@@ -193,11 +221,11 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
       return (
         <>
           <JobBlock t={t} A={A} selected={t >= A.select_click} stampOp={1} />
-          <Btn x={630} y={216} w={300} h={52} fill={improveFill} color={C.ink} label={improveLabel} size={30} mono={generating} op={improveOp} />
-          <Lbl x={150} y={284} text="AI suggestions" />
+          <Lbl x={150} y={176} text="AI suggestions" />
+          <Btn x={670} y={168} w={260} h={44} fill={improveFill} color={C.ink} label={improveLabel} size={30} mono={generating} op={improveOp} />
           {SUGGESTIONS.map((s, i) => (
-            <div key={s.n} style={{ position: "absolute", left: 0, top: 312 + i * 100, width: "100%", height: 88 }}>
-              <SugCard t={t} landAt={land[i]} n={s.n} h={88}>{s.text}</SugCard>
+            <div key={s.n} style={{ position: "absolute", left: 0, top: 220 + i * 66, width: "100%", height: 62 }}>
+              <SugCard t={t} landAt={land[i]} n={s.n} h={62}>{s.text}</SugCard>
             </div>
           ))}
         </>
@@ -206,14 +234,14 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
     if (key === "audit") {
       return (
         <>
-          <Lbl x={150} y={10} text="AI suggestions" />
-          <div style={{ position: "absolute", left: 0, top: 38, width: "100%", height: 80 }}>
-            <SugCard t={t} landAt={A.audit_start - 0.1} n="1" h={80} mark={<div style={{ opacity: tick(A.audit_start + 0.5) }}><Check ok={false} /></div>}>
+          <Lbl x={150} y={8} text="AI suggestions" size={24} />
+          <div style={{ position: "absolute", left: 0, top: 34, width: "100%", height: 62 }}>
+            <SugCard t={t} landAt={A.audit_start - 0.1} n="1" h={62} mark={<div style={{ opacity: tick(A.audit_start + 0.5) }}><Check ok={false} /></div>}>
               {SUGGESTIONS[0].text}
             </SugCard>
           </div>
-          <div style={{ position: "absolute", left: 0, top: 128, width: "100%", height: 80 }}>
-            <SugCard t={t} landAt={A.audit_start - 0.1} n="2" h={80}>
+          <div style={{ position: "absolute", left: 0, top: 100, width: "100%", height: 62 }}>
+            <SugCard t={t} landAt={A.audit_start - 0.1} n="2" h={62}>
               <span>{OPT2_HEAD}</span>
               <span style={{
                 color: clauseRemoved ? C.dangerText : clauseFlagged ? C.dangerText : C.ink,
@@ -224,38 +252,46 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
               }}>{OPT2_CLAUSE}</span>
             </SugCard>
           </div>
-          <div style={{ position: "absolute", left: 0, top: 218, width: "100%", height: 80 }}>
-            <SugCard t={t} landAt={A.audit_start - 0.1} n="3" h={80} mark={<div style={{ opacity: tick(A.audit_start + 0.5) }}><Check ok={false} /></div>}>
+          <div style={{ position: "absolute", left: 0, top: 166, width: "100%", height: 62 }}>
+            <SugCard t={t} landAt={A.audit_start - 0.1} n="3" h={62} mark={<div style={{ opacity: tick(A.audit_start + 0.5) }}><Check ok={false} /></div>}>
               {SUGGESTIONS[2].text}
             </SugCard>
           </div>
-          <Lbl x={150} y={314} text="Evidence check - option 2" />
+          <Lbl x={150} y={236} text="Evidence check - option 2" size={24} />
+          {/* Rail rows are ONE LINE each (question + finding on the same line, mark at the
+              right) - the old two-line stack needs 66px pitch and does not fit the 428px
+              body. PIL-measured: longest row 502px at q 22px + f 20px, inside the 780px
+              width with the 28px mark clear. */}
           {[
             { q: "What did you do?", f: "Coordinated schedules and bookings", mark: <Check ok />, at: railCheck1 },
             { q: "What changed?", f: "30% fewer double-bookings, claimed", mark: <Flag />, at: railFlag },
             { q: "What evidence supports it?", f: "No record of the 30%", mark: <Cross />, at: railCross },
           ].map((r, i) => (
-            <div key={r.q} style={{ position: "absolute", left: 150, top: 342 + i * 66, width: 780, height: 56 }}>
-              <div style={{ position: "absolute", left: 0, top: 0, fontFamily: FONT_U, fontWeight: 600, fontSize: 26, color: C.ink, lineHeight: 1.1 }}>
+            <div key={r.q} style={{ position: "absolute", left: 150, top: 268 + i * 40, width: 780, height: 36, display: "flex", alignItems: "center" }}>
+              <span style={{ fontFamily: FONT_U, fontWeight: 600, fontSize: 22, color: C.ink, lineHeight: 1.1, whiteSpace: "nowrap" }}>
                 {r.q}
-              </div>
-              <div style={{ position: "absolute", left: 0, top: 30, fontFamily: FONT_U, fontWeight: 500, fontSize: 22, color: C.muted, lineHeight: 1.1 }}>
+              </span>
+              <span style={{ fontFamily: FONT_U, fontWeight: 500, fontSize: 20, color: C.muted, lineHeight: 1.1, marginLeft: 10, whiteSpace: "nowrap" }}>
                 {r.f}
-              </div>
-              <div style={{ position: "absolute", right: 0, top: 8, opacity: r.at }}>{r.mark}</div>
+              </span>
+              <span style={{ marginLeft: "auto", opacity: r.at, display: "flex", flex: "none" }}>{r.mark}</span>
             </div>
           ))}
-          <div style={{ position: "absolute", left: 150, top: 546, width: 780, opacity: creditOp }}>
-            <div style={{ fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.ink }}>
+          {/* Credit row is ONE LINE (label + 5 squares side by side) - the old label-above-
+              squares stack needs ~88px and does not fit. PIL-measured total 581px < 780px.
+              The headline above the sheet already says "Free Teal includes 5 bullet credits";
+              the squares fill on the spoken "five". Ends y420, 8px above the sheet bottom. */}
+          <div style={{ position: "absolute", left: 150, top: 392, width: 780, height: 28, opacity: creditOp, display: "flex", alignItems: "center", gap: 14 }}>
+            <div style={{ fontFamily: FONT_U, fontWeight: 500, fontSize: 20, color: C.ink, whiteSpace: "nowrap" }}>
               Free Teal includes 5 AI bullet-generation credits
             </div>
-            <div style={{ display: "flex", gap: 12, marginTop: 14 }}>
+            <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
               {[0, 1, 2, 3, 4].map((n) => (
-                <div key={n} style={{ position: "relative", width: 48, height: 48, borderRadius: 12, background: C.surface,
+                <div key={n} style={{ position: "relative", width: 28, height: 28, borderRadius: 8, background: C.surface,
                   border: `2px solid ${C.lineStrong}`, boxSizing: "border-box" }}>
-                  <div style={{ position: "absolute", inset: 0, borderRadius: 10, background: C.ochre, opacity: sq(n) }} />
+                  <div style={{ position: "absolute", inset: 0, borderRadius: 6, background: C.ochre, opacity: sq(n) }} />
                   <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
-                    fontFamily: FONT_M, fontWeight: 500, fontSize: 24, color: C.ink, opacity: sq(n) }}>{n + 1}</div>
+                    fontFamily: FONT_M, fontWeight: 500, fontSize: 16, color: C.ink, opacity: sq(n) }}>{n + 1}</div>
                 </div>
               ))}
             </div>
@@ -266,36 +302,40 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
     if (key === "final") {
       return (
         <>
-          <Lbl x={150} y={10} text="Final bullet" />
-          <div style={{ position: "absolute", left: 150, top: 38, width: 780, height: 116, borderRadius: 20, background: C.lineSoft, boxSizing: "border-box" }}>
+          <Lbl x={150} y={8} text="Final bullet" />
+          {/* "Saved" tag sits in the label row, right of "Final bullet" - NOT on the card.
+              It used to ride the card's top-right corner (top -18), but the 88px card puts
+              the first text line 7px below the card top, so the tag covered "bookings"
+              (caught on the f870 still, 2026-12-04). Here it clears the card top (ends y36)
+              and the first text line (starts y~43). */}
+          <div style={{ position: "absolute", left: 320, top: 4, padding: "4px 12px", borderRadius: 999, background: C.success,
+            fontFamily: FONT_U, fontWeight: 700, fontSize: 20, color: "#FFFFFF", opacity: savedTag, whiteSpace: "nowrap" }}>
+            Saved
+          </div>
+          <div style={{ position: "absolute", left: 150, top: 36, width: 780, height: 88, borderRadius: 20, background: C.lineSoft, boxSizing: "border-box" }}>
             <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 20, paddingRight: 20, gap: 16 }}>
               <div style={{ opacity: 1, flex: "none" }}><Check ok /></div>
               <div style={{ flex: 1, fontFamily: FONT_U, fontWeight: 600, fontSize: 28, color: C.ink, lineHeight: 1.3 }}>{FINAL_TEXT}</div>
             </div>
-            <div style={{ position: "absolute", right: 16, top: -18, padding: "6px 16px", borderRadius: 999, background: C.success,
-              fontFamily: FONT_U, fontWeight: 700, fontSize: 24, color: "#FFFFFF", opacity: savedTag }}>
-              Saved
-            </div>
           </div>
-          <Btn x={630} y={170} w={300} h={52} fill={C.ochre} color={C.ink} label="Save bullet" size={30} op={1 - saved} />
-          <Btn x={630} y={170} w={300} h={52} fill={C.dark} color={C.onDark} label="Saved" size={30} op={saved} />
-          <Lbl x={150} y={248} text="Why this version works" />
+          <Btn x={630} y={132} w={300} h={44} fill={C.ochre} color={C.ink} label="Save bullet" size={30} op={1 - saved} />
+          <Btn x={630} y={132} w={300} h={44} fill={C.dark} color={C.onDark} label="Saved" size={30} op={saved} />
+          <Lbl x={150} y={186} text="Why this version works" />
           {[
             { w: "Accurate", g: "matches real work", at: A.acc_w },
             { w: "Specific", g: "names the work", at: A.spec_w },
             { w: "Easy to explain", g: "say it in an interview", at: A.exp_w },
           ].map((r, i) => (
-            <div key={r.w} style={{ position: "absolute", left: 150, top: 276 + i * 76, width: 780, height: 64, display: "flex", alignItems: "center", gap: 16 }}>
+            <div key={r.w} style={{ position: "absolute", left: 150, top: 220 + i * 64, width: 780, height: 64, display: "flex", alignItems: "center", gap: 16 }}>
               <div style={{ opacity: tick(r.at), flex: "none" }}><Check ok /></div>
               <div style={{ fontFamily: FONT_U, fontWeight: 700, fontSize: 32, color: C.ink, whiteSpace: "nowrap" }}>{r.w}</div>
               <div style={{ fontFamily: FONT_U, fontWeight: 500, fontSize: 24, color: C.muted, opacity: tick(r.at) }}>- {r.g}</div>
             </div>
           ))}
-          <Lbl x={150} y={516} text="Before" size={22} />
-          <div style={{ position: "absolute", left: 150, top: 544, width: 780, fontFamily: FONT_U, fontWeight: 500, fontSize: 24,
-            color: C.muted, lineHeight: 1.3, textDecoration: "line-through", textDecorationColor: C.danger }}>
-            Responsible for managing office schedules and handling administrative tasks.
-          </div>
+          {/* "Before" recap block REMOVED (fix loop #1 continued): it needs ~75px and the
+              428px body has ~30px left after the 3 reason rows (rows end y412). The duty
+              bullet is already shown in the hook and editor layers, and no script line
+              narrates the Before block, so nothing spoken is lost. */}
         </>
       );
     }

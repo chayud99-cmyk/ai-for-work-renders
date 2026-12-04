@@ -21,7 +21,12 @@ const Check: React.FC = () => (
 
 export const StepLedger: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const steps: Step[] = [
-    { t0: A.open_w, t1: A.audit_start, num: "01", label: "Improve" },
+    // FIX LOOP #1 (2026-12-04, frame1fps FAIL: 8s static stretch t~2-10s, max 6s):
+    // step 1 activates on the spoken "Teal improves" (improve_hl 3.10s), not at open_w.
+    // The ochre fill (246x90 pill) is the mid-hook beat that breaks the static stretch:
+    // interval 3 gains the ledger fill on top of the button highlight, splitting the gap
+    // into ~2s + ~5s. Narration = picture: the spoken "improves" lights the Improve step.
+    { t0: A.improve_hl, t1: A.audit_start, num: "01", label: "Improve" },
     { t0: A.audit_start, t1: A.save_w, num: "02", label: "Audit" },
     { t0: A.save_w, t1: A.next_start, num: "03", label: "Save" },
   ];

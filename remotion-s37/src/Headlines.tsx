@@ -32,16 +32,19 @@ export const Headlines: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             {h.lines.map((ln, j) => (
               <div key={j} style={{ fontFamily: FONT_U, fontWeight: 700, fontSize: h.size, lineHeight: 1.05,
                 letterSpacing: h.size > 90 ? "-0.03em" : "-0.02em", color: "#FFFFFF", textAlign: "center", whiteSpace: "nowrap",
-                // Frame-0 motion (S35 lesson): the second line fades in over 0.15-0.55s so the
-                // first second carries a visible change while line 1 + the panel already
-                // carry frame 0; breathe(t) keeps every later second above the motion floor.
-                opacity: i === 0 && j === 1 ? ramp(t, 0.15, 0.4) : 1 }}>
+                // FIX LOOP #1 continued (2026-12-04, frame-0 literal issue): the old code faded
+                // line 2 in over 0.15-0.55s, so t=0 showed 1 headline line. Frame 0 is now
+                // COMPLETE at t=0: both lines fully visible. The breathe(t) on the container
+                // still gives the first second its motion (no dead frame 0). The stamp keeps
+                // its 1.14s entrance on the spoken "duties" - it is a payoff arrival, not
+                // frame-0 content, and it is the C2 beat in interval 1-2s.
+                opacity: 1 }}>
                 {ln}
               </div>
             ))}
             {h.sub ? (
               <div style={{ marginTop: 22, fontFamily: FONT_M, fontWeight: 500, fontSize: 40, color: "#FFFFFF",
-                opacity: ramp(t, 0.15, 0.4) * pulse(t) }}>
+                opacity: pulse(t) }}>
                 {h.sub}
               </div>
             ) : null}

@@ -5,11 +5,18 @@ import { easeOut, ramp } from "./anim";
 export type Click = { t: number; x: number; y: number };
 
 // Cursor rule (Fixed Template v2.3 #9): it exists and moves ONLY around a click. Park point is empty
-// space: the panel's left padding (panel spans x 0..1080, content starts at x 150), so the parked
-// cursor spans x 16..48, y 1000..1035, clear of every word. Tip lands in a button's empty padding.
-// The cursor is invisible except around a click (it interpolates from the park point, clicks,
-// then returns); the park point is the interpolation start/end, never a resting visible cursor.
-const PARK = { x: 16, y: 1000 };
+// space: the pine strip BELOW the sheet (sheet ends y=1380, subtitle band 1400-1500 is burned by
+// ffmpeg on top), so the parked cursor spans x 880..898, y 1750..1777, clear of every word and of
+// the subtitle band. Tip lands in a button's empty padding.
+// FIX LOOP #1 (2026-12-04, qc_phone_sim TOLAK): PARK was (16,1000) - the panel's left padding -
+// so the cursor transit to/from every click (all tips at x 785..905) crossed the 20:9 phone crop
+// band x=10..148 and was flagged at t=10.5 (37 px) and t=28.5 (39 px). S35 precedent: PARK must
+// sit INSIDE the safe zone x=150..930 (S35 parks at (860,1002) after its own QC Defect 5).
+// The new park keeps every transit inside x 785..905: the subtitle words never extend past
+// x~680, so the transit crossing y=1400-1500 stays clear of them. The cursor is invisible
+// except around a click (it interpolates from the park point, clicks, then returns); the park
+// point is the interpolation start/end, never a resting visible cursor.
+const PARK = { x: 880, y: 1750 };
 
 export const Cursor: React.FC<{ t: number; clicks: Click[] }> = ({ t, clicks }) => {
   for (const c of clicks) {
