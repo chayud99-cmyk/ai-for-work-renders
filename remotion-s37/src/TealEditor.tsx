@@ -2,7 +2,7 @@ import React from "react";
 import { C, FONT_M, FONT_U } from "./tokens";
 import { BODY_H, L } from "./layout";
 import { Anch } from "./timeline";
-import { pulse, ramp } from "./anim";
+import { breathe, ramp, win } from "./anim";
 
 // The Teal work-experience editor mock. It shows PROCESS: select the duty-only bullet,
 // click Improve with AI, the 3 suggestions form, the evidence rail checks every claim,
@@ -143,12 +143,16 @@ const JobBlock: React.FC<{ t: number; A: Anch; selected: boolean; stampOp: numbe
 // FIX LOOP #1 continued (2026-12-04, H1 redesign): 62px tall, 22px text (PIL-measured:
 // option 2 wraps to 2 lines at 22px, 2 lines = 57px, fits the 62px card; options 1 and 3
 // are 1 line at 22px and centre vertically). S36 precedent floor for mock body text is 22px.
-const SugCard: React.FC<{ t: number; landAt: number; n: string; children: React.ReactNode; mark?: React.ReactNode; h?: number }> = ({ t, landAt, n, children, mark, h = 62 }) => {
+const SugCard: React.FC<{ t: number; landAt: number; n: string; children: React.ReactNode; mark?: React.ReactNode; h?: number; gen?: number }> = ({ t, landAt, n, children, mark, h = 62, gen = 0 }) => {
   const landed = ramp(t, landAt, 0.2);
   const flash = ramp(t, landAt, 0.1) * (1 - ramp(t, landAt + 0.2, 0.6));
   return (
     <div style={{ position: "absolute", left: 150, width: 780, height: h }}>
-      <div style={{ position: "absolute", inset: 0, borderRadius: 20, border: `2px dashed ${C.lineStrong}`, boxSizing: "border-box", opacity: (1 - landed) * 0.5 }} />
+      {/* FIX LOOP #2 (decision 2): the ghost slot brightens while Teal generates - the
+          dashed outline is where the suggestion will land, so it lights up as the work
+          happens, then settles as the cards land. Opacity-only; gen is 0 outside the
+          Generating window, so audit/final layers are untouched. */}
+      <div style={{ position: "absolute", inset: 0, borderRadius: 20, border: `2px dashed ${C.lineStrong}`, boxSizing: "border-box", opacity: (1 - landed) * (0.5 + 0.4 * gen) }} />
       <div style={{ position: "absolute", inset: 0, opacity: landed }}>
         <div style={{ position: "absolute", inset: 0, borderRadius: 20, background: C.ochre, opacity: flash * 0.4 }} />
         <div style={{ position: "absolute", inset: 0, borderRadius: 20, background: C.lineSoft, boxSizing: "border-box" }} />
@@ -180,7 +184,12 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const generating = t >= A.improve_click && t < A.suggest1;
   const improveFill = generating ? C.ochre : hl > 0 ? C.ochre : C.lineSoft;
   const improveLabel = generating ? "Generating…" : "Improve with AI";
-  const improveOp = generating ? pulse(t) * 0.4 + 0.6 : 1;
+  // FIX LOOP #2 (decision 2): the Generating state is a visible working state, not a
+  // label swap. The button breathes (smooth cosine, 0.65-1.0 opacity over 1.2s, phased
+  // from the click so there is no step at 12.77) and the ghost slots brighten (genGlow)
+  // while Teal generates, then settle as the cards land. Opacity-only, zero-jitter.
+  const improveOp = generating ? breathe(t - A.improve_click, 1.2, 0.35) : 1;
+  const genGlow = ramp(t, A.improve_click, 0.2) * (1 - ramp(t, A.suggest1, 0.2));
   const land = [A.suggest1, A.suggest2, A.suggest3];
   // Audit rail states: the work itself is real (green check); the claimed change is
   // flagged (red flag); the evidence is missing (red cross) and the metric is removed.
@@ -208,6 +217,14 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
       return (
         <>
           <JobBlock t={t} A={A} selected={false} stampOp={stampOp} />
+          {/* FIX LOOP #2 (decision 1): bullet-box glow on the spoken "claim" (claim_w 6.72).
+              The narration asks "which claim proves your work" - the duty bullet IS the
+              claim, so its box glows ochre for 0.9s. Opacity-only (win), zero-jitter.
+              Inside the safe zone (x 150-930, y 88-164): the 4px border never touches
+              the phone-sim bands. Same pattern as the S36 teal_open panel glow. */}
+          <div style={{ position: "absolute", left: 150, top: 88, width: 780, height: 76, borderRadius: 24,
+            border: `4px solid ${C.ochre}`, boxSizing: "border-box", pointerEvents: "none",
+            opacity: win(t, A.claim_w, A.claim_w + 0.9, 0.15) }} />
           {/* Button row y168-212: sub-line left, Improve button right (260x44). The SAME row
               geometry as the editor layer, so the button does not jump at the 9.72s change. */}
           <div style={{ position: "absolute", left: 150, top: 176, fontFamily: FONT_U, fontWeight: 500, fontSize: 26, color: C.muted }}>
@@ -225,7 +242,7 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
           <Btn x={670} y={168} w={260} h={44} fill={improveFill} color={C.ink} label={improveLabel} size={30} mono={generating} op={improveOp} />
           {SUGGESTIONS.map((s, i) => (
             <div key={s.n} style={{ position: "absolute", left: 0, top: 220 + i * 66, width: "100%", height: 62 }}>
-              <SugCard t={t} landAt={land[i]} n={s.n} h={62}>{s.text}</SugCard>
+              <SugCard t={t} landAt={land[i]} n={s.n} h={62} gen={genGlow}>{s.text}</SugCard>
             </div>
           ))}
         </>
