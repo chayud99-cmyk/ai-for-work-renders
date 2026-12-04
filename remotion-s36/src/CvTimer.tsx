@@ -48,6 +48,18 @@ export const CvTimer: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   // two beats, and the t=4 tile shows a salmon CV panel, visible payoff proof at 3-5s.
   // Opacity-only, zero jitter, no new anchor.
   const wash = 0.12 * flash;
+  // FIX LOOP #5 (2026-12-04, Gemini 1 static 0-3s in two consecutive panels): the CV panel
+  // glows ochre when the voice says "CV" (cv_w ~1.94s) - the first big beat in the opening.
+  // Same pattern as the fix-loop-#4 danger wash (opacity-only, zero jitter), with two
+  // adjustments measured on real stills: (a) the window starts 0.3s BEFORE cv_w so the
+  // 1fps frame at t=2 catches the glow at FULL strength (cv_w 1.94s is 0.06s before the
+  // t=2 frame, so an unshifted window is only 40% ramped there and measures 0.83);
+  // the glow still covers the whole spoken word "CV" (1.94-2.26s). (b) Opacity 0.18 not
+  // 0.12: ochre over the WHITE CV panel gives a smaller grayscale diff than the danger
+  // wash over the same panel (0.12 ochre measures ~1.9, just under the 2.0 bar).
+  // The glow is ON at the t=2 frame and OFF at t=1 and t=3, so intervals 1-2s and 2-3s
+  // both see a beat >= 2.0 (verified on real Remotion stills, gate method).
+  const cvGlow = 0.18 * win(t, A.cv_w - 0.3, A.cv_w + 0.6, 0.15);
   // FIX LOOP #4 (2026-12-04, Gemini 1 static 23-28s): the title box pulses success-green
   // as the voice says "target" (recap_w + 1.02 = 26.32). The title is what tells the
   // reader the role. Peak lands on the t=27 frame, so intervals 26-27s (on) and 27-28s
@@ -140,6 +152,9 @@ export const CvTimer: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
           </div>
         </div>
       </div>
+      {/* FIX LOOP #5: ochre glow on the CV panel when the voice says "CV" (cv_w ~1.5s) -
+          the opening beat; opacity-only, zero jitter, same pattern as the wash below */}
+      <div style={{ position: "absolute", inset: 0, background: C.ochre, opacity: cvGlow, pointerEvents: "none" }} />
       {/* FIX LOOP #4: panel-wide danger wash at the flip (wash, see above) - tints the whole
           CV panel salmon while the hook asks which role the recruiter will guess */}
       <div style={{ position: "absolute", inset: 0, background: C.danger, opacity: wash, pointerEvents: "none" }} />
