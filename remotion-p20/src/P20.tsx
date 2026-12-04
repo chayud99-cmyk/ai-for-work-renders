@@ -4,17 +4,23 @@
 // + words.json anchors (timeline.json). Camera via declarative CameraRig
 // (no useFrame), per @remotion/three. Config keeps swangle (see remotion.config.ts).
 //
-// GEOMETRY (Rule 13 fidelity — reference photo: Wikimedia Commons
-// "Plastic_comb, 2015-06-07.jpg", a standard black plastic pocket comb):
-// - Comb at x=-0.9: spine (rounded-look box 1.6 long x 0.28 wide x 0.06
-//   thick) + a row of 18 TAPERED teeth along one edge (4-sided tapered
-//   prisms, 0.35 long, narrowing toward the tip). Matte black plastic
-//   (metalness 0.0, roughness 0.55) + cool rim light so it never reads as a
-//   black void. Teeth are individually spaced so they do NOT merge into a
-//   solid bar at 360 px.
-// - Hair bundle at x=+1.2: dark brown rounded mass (scaled sphere) + 36
-//   thin strand tubes running LENGTHWISE over it, roughly parallel (a hank
-//   of combed hair) — strands individually visible, ends tucked at the mound.
+// GEOMETRY (Rule 13 fidelity — reference photo: reference-comb.jpg, a
+// standard black plastic pocket comb):
+// - Comb at x=-0.9: spine is an EXTRUDED SHAPE with an arched top edge
+//   (peak +0.16 at centre, tapering to -0.02 at the ends) + 64 THIN
+//   TAPERED teeth along the bottom edge (pitch 0.0241, base diameter
+//   0.014, tip diameter 0.007, gap 0.010 < tooth width). Matte black
+//   plastic (metalness 0.0, roughness 0.55) + cool rim light so it never
+//   reads as a black void. ZERO emissive on the comb — the charge state
+//   is shown ONLY by the blue halo around the comb + the "-" signs, so
+//   the comb reads black in every still including t=14. No raised slab
+//   on the spine (loop-2 grey bar defect).
+// - Hair bundle at x=+1.2: NO solid dome. ~100 individual curved strand
+//   tubes (loop 3 rebuild) lying on the table as a lock of hair: strands
+//   run lengthwise (+x, the rub direction) with varied lengths, varied
+//   arch heights, lateral waviness and loose ends spilling past both
+//   ends. The silhouette is the irregular top of the tallest strands,
+//   not a smooth dome. Strands individually visible at 360 px.
 // - Paper bits: 12 small white rectangles (0.12 x 0.08) scattered on the
 //   table under the comb's path; they leap to the teeth at 3.50-4.88,
 //   dangle while the comb lifts, and fall back at the CTA (micro-loop).
@@ -23,13 +29,14 @@
 // MATERIAL LESSONS from the P19 pilot (do not regress):
 // - metalness <= 0.7 for metals; here the comb is PLASTIC (metalness 0.0,
 //   roughness >= 0.5) with a rim light so black plastic stays readable.
-// - Charge state via emissive pulse only, never a separate tint band.
+// - Charge state via a separate halo mesh only — NEVER via emissive or
+//   tint on the comb itself (loop 3: emissive #2244AA read navy at t14).
 
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
-import { CatmullRomCurve3, TubeGeometry, Vector3 } from "three";
+import { CatmullRomCurve3, ExtrudeGeometry, Shape, TubeGeometry, Vector3 } from "three";
 import { C, FPS, H, W, guard, type P20Props, type Timeline } from "./timeline";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -51,9 +58,10 @@ const win = (t: number, t0: number, t1: number): number => {
 const TABLE_Y = -1.9;
 const COMB_X = -0.9;
 const HAIR_X = 1.2;
-const N_TEETH = 18;
-const SPINE_LEN = 1.6;
+const N_TEETH = 64;
 const TOOTH_LEN = 0.35;
+// Tooth pitch over the 1.52 usable span: 1.52/63 = 0.0241. Base diameter
+// 0.014, gap 0.0101 < tooth width (fresh-eye: gap <= tooth width).
 
 // Deterministic pseudo-random in [0,1) from an integer seed.
 const rnd = (i: number): number => {
@@ -74,31 +82,62 @@ const BITS = Array.from({ length: 12 }, (_, i) => {
   return { hx, hz, hrot, ax, ay, leapAt: 3.5 + i * 0.08, fallAt: 17.72 + i * 0.05 };
 });
 
-// ---- Hair strands: 36 thin tubes running LENGTHWISE over the bundle ----
-// A hank of combed hair: strands flow in ONE direction (along +x, the rub
-// direction), roughly parallel, HUGGING the dome surface (+0.025 above it)
-// so they stay visible from the camera instead of buried inside the dome.
-// (loop 1 put the arcs below the dome top -- strands vanished, the bundle
-// read as a plain brown egg. Loop 2 computes each strand's y from the
-// ellipsoid surface: dome centre (HAIR_X, TABLE_Y+0.3, 0), semi-axes
-// x 0.55, y 0.3025, z 0.341; ends tuck down to the table past the dome ends.)
-const HAIR_STRANDS: TubeGeometry[] = Array.from({ length: 36 }, (_, i) => {
-  const f = i / 35; // 0..1 across the bundle width (z)
-  const z = -0.3 + f * 0.6;
-  const wob = (rnd(i + 800) - 0.5) * 0.05; // slight lateral waviness
-  const surfY = (dx: number): number => {
-    const q = 1 - (dx / 0.55) ** 2 - (z / 0.341) ** 2;
-    return TABLE_Y + 0.3 + 0.3025 * Math.sqrt(Math.max(0, q));
-  };
-  const pts = [
-    new Vector3(HAIR_X - 0.58, TABLE_Y + 0.03, z),
-    new Vector3(HAIR_X - 0.3, surfY(-0.3) + 0.025, z + wob * 0.5),
-    new Vector3(HAIR_X, surfY(0) + 0.025, z + wob),
-    new Vector3(HAIR_X + 0.3, surfY(0.3) + 0.025, z + wob * 0.5),
-    new Vector3(HAIR_X + 0.58, TABLE_Y + 0.03, z),
-  ];
-  return new TubeGeometry(new CatmullRomCurve3(pts), 16, 0.014, 6, false);
+// ---- Hair: ~100 individual strand tubes forming a lock of hair lying
+// on the table (loop 3 rebuild — the solid dome is GONE). ----
+// Strands run lengthwise (+x, the rub direction), in 4 stacked layers, with
+// varied start/end x (loose ends spill past both ends of the lock), varied
+// arch height (0.08-0.20), lateral waviness and end fan in z. The visible
+// silhouette is the irregular top of the tallest strands — no smooth dome,
+// no shell ridges, no sideways points. Strand radius 0.011-0.017.
+// Hair top ≈ TABLE_Y + 0.02 + 3*0.045 + 0.20 = TABLE_Y + 0.355 (-1.545).
+const N_HAIR = 100;
+const HAIR_STRANDS: TubeGeometry[] = Array.from({ length: N_HAIR }, (_, i) => {
+  const layer = i % 4;
+  const z0 = -0.34 + (i / (N_HAIR - 1)) * 0.68 + (rnd(i + 50) - 0.5) * 0.02;
+  const x0 = HAIR_X - 0.78 + rnd(i + 100) * 0.22; // loose start, varied
+  const x1 = HAIR_X + 0.42 + rnd(i + 200) * 0.36; // loose end, varied
+  const arch = 0.08 + rnd(i + 300) * 0.12;
+  const yBase = TABLE_Y + 0.02 + layer * 0.045;
+  const wob = (rnd(i + 400) - 0.5) * 0.09; // lateral waviness amplitude
+  const zFan = (rnd(i + 500) - 0.5) * 0.16; // end fan in z
+  const phase = rnd(i + 600) * 2 * Math.PI;
+  const pts: Vector3[] = [];
+  const NSEG = 6;
+  for (let s = 0; s <= NSEG; s++) {
+    const u = s / NSEG;
+    pts.push(
+      new Vector3(
+        x0 + (x1 - x0) * u,
+        yBase + arch * Math.sin(Math.PI * u),
+        z0 + wob * Math.sin(u * Math.PI * 2 + phase) + zFan * u,
+      ),
+    );
+  }
+  return new TubeGeometry(
+    new CatmullRomCurve3(pts),
+    24,
+    0.011 + rnd(i + 700) * 0.006,
+    5,
+    false,
+  );
 });
+const HAIR_COLORS = [C.hair, C.hairStrand, C.hair, C.hairDark, C.hairStrand];
+
+// ---- Comb spine: extruded shape, arched top edge + tapered ends ----
+// Bottom edge straight at y=-0.14 (teeth root line); top edge arches to
+// +0.16 at the centre and tapers to -0.02 at the ends; end corners rounded.
+const SPINE_SHAPE = (() => {
+  const s = new Shape();
+  s.moveTo(-0.8, -0.14);
+  s.lineTo(0.8, -0.14);
+  s.quadraticCurveTo(0.84, -0.12, 0.82, -0.02);
+  s.quadraticCurveTo(0.45, 0.17, 0, 0.16);
+  s.quadraticCurveTo(-0.45, 0.17, -0.82, -0.02);
+  s.quadraticCurveTo(-0.84, -0.12, -0.8, -0.14);
+  return s;
+})();
+const SPINE_GEO = new ExtrudeGeometry(SPINE_SHAPE, { depth: 0.06, bevelEnabled: false });
+SPINE_GEO.translate(0, 0, -0.03);
 
 // ---- Comb pose: keyframed state machine driven by the anchors ----
 // hover (above paper) -> approach hair -> 3 rub strokes -> return ->
@@ -106,7 +145,10 @@ const HAIR_STRANDS: TubeGeometry[] = Array.from({ length: 36 }, (_, i) => {
 type CombPose = { x: number; y: number; rot: number };
 const combPose = (A: Record<string, number>, t: number): CombPose => {
   const HOVER: CombPose = { x: COMB_X, y: -0.9, rot: 0 };
-  const HAIR: CombPose = { x: HAIR_X, y: -1.02, rot: 0 };
+  // Rub pose y=-1.10 (loop 3): hair top is now -1.545 (strand lock, no
+  // dome), so the teeth tips (-1.10-0.14-0.35 = -1.59) dip into the top
+  // strand layer instead of hovering above it.
+  const HAIR: CombPose = { x: HAIR_X, y: -1.1, rot: 0 };
   const LOW: CombPose = { x: COMB_X, y: -1.42, rot: 0 };
   const LIFT: CombPose = { x: COMB_X, y: -0.55, rot: 0 };
   const lerp = (a: CombPose, b: CombPose, p: number): CombPose => ({
@@ -190,17 +232,24 @@ const chargeGlow = (A: Record<string, number>, t: number): number => {
 };
 
 // Camera rig: declarative dolly + orbit, derived from the Remotion frame.
-const CameraRig: React.FC<{ t: number }> = ({ t }) => {
+// `cam` is a verification-only override (side/broadside stills for the
+// pre-render gate): when absent the video orbit below is used unchanged.
+export type CamOverride = { angle: number; dist?: number; y?: number };
+const CameraRig: React.FC<{ t: number; cam?: CamOverride }> = ({ t, cam }) => {
   const camera = useThree((s) => s.camera);
-  const angle = interpolate(t, [0, 8, 13, 17, 20], [-0.14, -0.08, -0.02, 0.0, 0.03]);
-  const dist = interpolate(t, [0, 5, 8, 13, 17, 20], [12.6, 12.2, 11.8, 11.8, 11.9, 12.0]);
-  const y = interpolate(t, [0, 20], [0.6, 0.1]);
+  const angle = cam
+    ? cam.angle
+    : interpolate(t, [0, 8, 13, 17, 20], [-0.14, -0.08, -0.02, 0.0, 0.03]);
+  const dist = cam
+    ? (cam.dist ?? 12)
+    : interpolate(t, [0, 5, 8, 13, 17, 20], [12.6, 12.2, 11.8, 11.8, 11.9, 12.0]);
+  const y = cam ? (cam.y ?? 0.3) : interpolate(t, [0, 20], [0.6, 0.1]);
   camera.position.set(Math.sin(angle) * dist, y, Math.cos(angle) * dist);
   camera.lookAt(0, -0.7, 0);
   return null;
 };
 
-const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
+const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
   const A = guard(tl.anchors);
@@ -237,53 +286,51 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
         <meshStandardMaterial color={C.floor} roughness={0.95} metalness={0.0} />
       </mesh>
 
-      {/* Hair bundle: rounded mass + 20 strand tubes (must read as hair) */}
-      <mesh position={[HAIR_X, TABLE_Y + 0.3, 0]} scale={[1.0, 0.55, 0.62]} castShadow receiveShadow>
-        <sphereGeometry args={[0.55, 32, 24]} />
-        <meshStandardMaterial color={C.hair} roughness={0.9} metalness={0.0} />
-      </mesh>
+      {/* Hair lock: ~100 individual strand tubes, NO solid dome (loop 3).
+          The mass IS the strands — irregular silhouette, loose ends. */}
       {HAIR_STRANDS.map((geo, i) => (
         <mesh key={i} geometry={geo} castShadow={false}>
-          <meshStandardMaterial color={i % 3 === 0 ? C.hairDark : C.hairStrand} roughness={0.85} metalness={0.0} />
+          <meshStandardMaterial color={HAIR_COLORS[i % HAIR_COLORS.length]} roughness={0.85} metalness={0.0} />
         </mesh>
       ))}
 
-      {/* The comb: spine + 18 tapered teeth (Rule 13: a real pocket comb,
-          NOT a rectangle with bumps). Matte black plastic, rim-lit. */}
+      {/* The comb: arched extruded spine + 64 thin tapered teeth (Rule 13:
+          a real pocket comb, NOT a rectangle with bumps). Matte black
+          plastic, rim-lit, ZERO emissive — charged state is shown only by
+          the blue halo below + the "-" signs, never by tinting the comb. */}
       <group position={[pose.x, pose.y, 0]} rotation={[0, 0, pose.rot]}>
-        {/* Spine: main bar + slightly raised grip ridge on top */}
-        <mesh castShadow>
-          <boxGeometry args={[SPINE_LEN, 0.28, 0.06]} />
-          <meshStandardMaterial
-            color={C.comb}
-            roughness={0.55}
-            metalness={0.0}
-            emissive="#2244AA"
-            emissiveIntensity={glow * 0.06}
-          />
+        {/* Spine: extruded arched shape, no raised slab on top. */}
+        <mesh geometry={SPINE_GEO} castShadow>
+          <meshStandardMaterial color={C.comb} roughness={0.55} metalness={0.0} />
         </mesh>
-        <mesh position={[0, 0.16, 0]} castShadow>
-          <boxGeometry args={[SPINE_LEN * 0.92, 0.06, 0.08]} />
-          <meshStandardMaterial color={C.combEdge} roughness={0.5} metalness={0.0} />
-        </mesh>
-        {/* Teeth: tapered 4-sided prisms, individually spaced (0.089 apart)
-            so they stay separate at 360 px. Tips point down (-y). */}
+        {/* Teeth: tapered 6-sided prisms, pitch 0.0241, base dia 0.014,
+            tip dia 0.007, gap 0.0101 < tooth width. Tips point down (-y). */}
         {Array.from({ length: N_TEETH }, (_, i) => {
-          const x = -SPINE_LEN / 2 + 0.06 + (i / (N_TEETH - 1)) * (SPINE_LEN - 0.12);
+          const x = -0.76 + (i / (N_TEETH - 1)) * 1.52;
           return (
-            <mesh key={i} position={[x, -0.14 - TOOTH_LEN / 2, 0]} castShadow>
-              <cylinderGeometry args={[0.012, 0.035, TOOTH_LEN, 4]} />
-              <meshStandardMaterial
-                color={C.comb}
-                roughness={0.55}
-                metalness={0.0}
-                emissive="#2244AA"
-                emissiveIntensity={glow * 0.06}
-              />
+            <mesh key={i} position={[x, -0.14 - TOOTH_LEN / 2, 0]} scale={[1, 1, 0.8]} castShadow>
+              <cylinderGeometry args={[0.007, 0.0035, TOOTH_LEN, 6]} />
+              <meshStandardMaterial color={C.comb} roughness={0.55} metalness={0.0} />
             </mesh>
           );
         })}
       </group>
+
+      {/* Charge halo: blue glow around the comb during the charge window
+          (8.54-14.8 s). This + the "-" signs are the ONLY charge cues —
+          the comb itself is never tinted. */}
+      <mesh position={[pose.x, pose.y, 0]} rotation={[0, 0, pose.rot]} scale={[1.25, 0.85, 1]}>
+        <torusGeometry args={[0.95, 0.03, 12, 48]} />
+        <meshStandardMaterial
+          color="#66AAFF"
+          roughness={0.3}
+          metalness={0}
+          transparent
+          opacity={0.5 * glow}
+          emissive="#2266FF"
+          emissiveIntensity={0.8 * glow}
+        />
+      </mesh>
 
       {/* Hook glow halo around the comb: draws the eye to the paradox
           object in frame 1, visible only during the hook window. */}
@@ -336,7 +383,7 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
         </group>
       )}
 
-      <CameraRig t={t} />
+      <CameraRig t={t} cam={cam} />
     </>
   );
 };
@@ -434,7 +481,7 @@ const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
   );
 };
 
-export const P20: React.FC<P20Props> = ({ tl }) => {
+export const P20: React.FC<P20Props> = ({ tl, cam }) => {
   const { width, height } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: C.bg }}>
@@ -447,7 +494,7 @@ export const P20: React.FC<P20Props> = ({ tl }) => {
         camera={{ fov: 40, near: 0.1, far: 60, position: [0, 0.6, 12.6] }}
         style={{ backgroundColor: C.bg }}
       >
-        <Scene tl={tl} />
+        <Scene tl={tl} cam={cam} />
       </ThreeCanvas>
       <Labels tl={tl} />
     </AbsoluteFill>
