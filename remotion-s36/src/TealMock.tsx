@@ -2,7 +2,7 @@ import React from "react";
 import { C, FONT_M, FONT_U } from "./tokens";
 import { L, LOWER_BODY_H } from "./layout";
 import { Anch } from "./timeline";
-import { clamp, pulse, ramp } from "./anim";
+import { clamp, pulse, ramp, win } from "./anim";
 import { CLEAN_SUMMARY } from "./CvTimer";
 
 // Upper half of the split screen: the Teal Resume Builder mock (the fix).
@@ -47,7 +47,11 @@ const Check: React.FC<{ size?: number }> = ({ size = 28 }) => (
 
 const Layer: React.FC<{ t: number; t0: number; t1: number; children: React.ReactNode }> = ({ t, t0, t1, children }) => {
   if (t < t0 || t > t1 + 0.2) return null;
-  const op = ramp(t, t0, 0.2);
+  // FIX LOOP #3 (2026-12-04, checklist first_frame FAIL): the opening layer (t0 0) is
+  // FULLY VISIBLE at t=0. The old ramp(t, 0, 0.2) left the whole Teal panel blank white
+  // at frame 0 (header only, content fades in by t=0.20). Later layers keep their 0.2s
+  // entrance fade. Same class of fix as S37's frame-0 literal fix.
+  const op = t0 === 0 ? 1 : ramp(t, t0, 0.2);
   return <div style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, background: C.surface, opacity: op }}>{children}</div>;
 };
 
@@ -73,6 +77,13 @@ export const TealMock: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const caretX = 16 + 364 * typeP;
   const strike = ramp(t, A.review_w + 0.3, 0.2);
   const subClicked = ramp(t, A.sub_click, 0.18);
+  // FIX LOOP #3 (2026-12-04, Defect B): post-Save collapse timing. The contact block
+  // fades/slides away over [save_click+0.2, save_click+0.45]; the title + summary rise
+  // into their collapsed rows over [save_click+0.35, save_click+0.65]. The rise starts
+  // only after the B->C 0.2s crossfade (pixel-identical content) and the contact is
+  // ~gone when the rising title crosses its old row, so nothing ever overlaps.
+  const collapseFade = ramp(t, A.save_click + 0.2, 0.25);
+  const collapseRise = ramp(t, A.save_click + 0.35, 0.30);
 
   return (
     <div style={{ position: "absolute", left: P.x, top: P.y, width: P.w, height: P.h, background: C.surface, borderRadius: 28,
@@ -144,26 +155,38 @@ export const TealMock: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             Order: Contact Information, Target Titles, Professional Summary
           </div>
         </Layer>
-        {/* C: role saved */}
+        {/* C: role saved - post-Save collapse (FIX LOOP #3, Defect B). Layers C/D used to
+            render "Contact Information" (y=16) AND SavedTitleRow "Target Titles" (y=16) in
+            the same layer: 3.4s of gibberish overlap (14.6-17.9). Now the contact block
+            fades/slides away first, then the title + summary rise into their collapsed
+            rows (title 96->16, summary 204->140). At collapse start the layout matches
+            layer B exactly, so the 0.2s B->C crossfade stays pixel-identical. */}
         <Layer t={t} t0={A.save_click} t1={A.summary_w}>
-          <RowLabel x={24} y={16} text="Contact Information" />
-          <div style={{ position: "absolute", left: 24, top: 52, fontFamily: FONT_U, fontWeight: 400, fontSize: 26, color: C.muted }}>
-            Maya · maya@email.com
+          <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%",
+            opacity: 1 - collapseFade, transform: `translateY(${-24 * collapseFade}px)` }}>
+            <RowLabel x={24} y={16} text="Contact Information" />
+            <div style={{ position: "absolute", left: 24, top: 52, fontFamily: FONT_U, fontWeight: 400, fontSize: 26, color: C.muted }}>
+              Maya · maya@email.com
+            </div>
+            <div style={{ position: "absolute", left: 700, top: 20 }}><Check /></div>
           </div>
-          <div style={{ position: "absolute", left: 700, top: 20 }}><Check /></div>
-          <SavedTitleRow t={t} A={A} />
-          <RowLabel x={24} y={140} text="Professional Summary" />
-          <div style={{ position: "absolute", left: 24, top: 176, fontFamily: FONT_U, fontWeight: 400, fontSize: 26, color: C.muted }}>
-            No summary yet
+          <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%",
+            transform: `translateY(${80 * (1 - collapseRise)}px)` }}>
+            <SavedTitleRow t={t} A={A} />
+          </div>
+          <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%",
+            transform: `translateY(${64 * (1 - collapseRise)}px)` }}>
+            <RowLabel x={24} y={140} text="Professional Summary" />
+            <div style={{ position: "absolute", left: 24, top: 176, fontFamily: FONT_U, fontWeight: 400, fontSize: 26, color: C.muted }}>
+              No summary yet
+            </div>
           </div>
         </Layer>
         {/* D: Suggest Summary (UNVERIFIED label, see header) - click, then Generating */}
+        {/* FIX LOOP #3: the Contact Information block is GONE here - it collapsed away in
+            layer C (fade done by save_click+0.45, rise done by save_click+0.65; layer D
+            starts at summary_w). Keeping it here re-created the Defect B overlap. */}
         <Layer t={t} t0={A.summary_w} t1={A.options_w}>
-          <RowLabel x={24} y={16} text="Contact Information" />
-          <div style={{ position: "absolute", left: 24, top: 52, fontFamily: FONT_U, fontWeight: 400, fontSize: 26, color: C.muted }}>
-            Maya · maya@email.com
-          </div>
-          <div style={{ position: "absolute", left: 700, top: 20 }}><Check /></div>
           <SavedTitleRow t={t} A={A} />
           <RowLabel x={24} y={140} text="Professional Summary" />
           <div style={{ position: "absolute", left: 480, top: 176, width: 276, height: 64, borderRadius: 32, background: C.ochre,
@@ -255,6 +278,12 @@ export const TealMock: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
           </div>
         </Layer>
       </div>
+      {/* FIX LOOP #3 (2026-12-04, Super VL ladder 5-10s): the panel glows ochre as the
+          voice says "Open your resume in Teal" (teal_open) - the mid-window beat. Opacity
+          only (zero-jitter rule: no positional motion), in/out over 0.15s, gone by
+          teal_open+0.9. */}
+      <div style={{ position: "absolute", inset: 0, borderRadius: 28, border: `4px solid ${C.ochre}`,
+        opacity: win(t, A.teal_open, A.teal_open + 0.9, 0.15), pointerEvents: "none" }} />
     </div>
   );
 };

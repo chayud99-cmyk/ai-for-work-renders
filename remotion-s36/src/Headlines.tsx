@@ -31,15 +31,19 @@ export const Headlines: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             {h.lines.map((ln, j) => (
               <div key={j} style={{ fontFamily: FONT_U, fontWeight: 700, fontSize: h.size, lineHeight: 1.05,
                 letterSpacing: h.size > 90 ? "-0.03em" : "-0.02em", color: C.onOxide, textAlign: "center", whiteSpace: "nowrap",
-                // S35 lesson (QC Defect 3): the hook's second line fades in over 0.15-0.55s so the
-                // first second carries a visible beat; line 1 + the CV panel still carry frame 0.
-                opacity: i === 0 && j === 1 ? ramp(t, 0.15, 0.4) : 1 }}>
+                // FIX LOOP #3 (2026-12-04, checklist first_frame FAIL): line 2 is fully
+                // visible at t=0. The old S35-lesson fade (0.15-0.55s) left frame 0 with 1
+                // headline line, and the checklist requires the full composition at n=0.
+                // The headline container's breathe(t) still carries the first second's
+                // motion (no dead frame 0).
+                opacity: 1 }}>
                 {ln}
               </div>
             ))}
             {h.sub ? (
               <div style={{ marginTop: 22, fontFamily: FONT_M, fontWeight: 500, fontSize: 36, color: C.onOxide,
-                opacity: ramp(t, 0.15, 0.4) * pulse(t) }}>
+                // FIX LOOP #3: sub-line fully visible at t=0 (same reason); pulse(t) alone keeps it alive.
+                opacity: pulse(t) }}>
                 {h.sub}
               </div>
             ) : null}
