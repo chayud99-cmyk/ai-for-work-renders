@@ -26,7 +26,13 @@ export const StepLedger: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
     // The ochre fill (246x90 pill) is the mid-hook beat that breaks the static stretch:
     // interval 3 gains the ledger fill on top of the button highlight, splitting the gap
     // into ~2s + ~5s. Narration = picture: the spoken "improves" lights the Improve step.
-    { t0: A.improve_hl, t1: A.audit_start, num: "01", label: "Improve" },
+    // FIX LOOP #4 (2026-12-04, Super VL audit-15s flag repeated 3x): step 1 ENDS when
+    // the 3rd suggestion lands (suggest3 14.94s < 15s), not at audit_start. The cell flips
+    // to done (surface + green check) at 14.94, so the ledger itself shows "01 Improve ✓"
+    // complete BEFORE the 15s mark; step 02 activates at audit_start 16.42. The step-01 /
+    // step-02 boundary is now TWO discrete events (14.94 done, 16.42 start) instead of one
+    // (16.42), and the 14.94-16.42 gap is a clean between-steps state (01 done, 02 upcoming).
+    { t0: A.improve_hl, t1: A.suggest3, num: "01", label: "Improve" },
     { t0: A.audit_start, t1: A.save_w, num: "02", label: "Audit" },
     { t0: A.save_w, t1: A.next_start, num: "03", label: "Save" },
   ];

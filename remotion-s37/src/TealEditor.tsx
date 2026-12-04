@@ -235,6 +235,31 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             3 AI options · 5 free credits
           </div>
           <Btn x={670} y={168} w={260} h={44} fill={improveFill} color={C.ink} label="Improve with AI" size={30} op={improveOp} />
+          {/* FIX LOOP #4 (2026-12-04, Super VL 5.0-8.0s static, repeat of the 2.5-11.0s
+              flag, re-panel #5): a discrete "5 free credits" strip on the spoken "5"
+              (hook_five 4.84, win 0.9s). The 0.12 wash at claim_w 6.72 did NOT survive in
+              the lite-set small tiles, so this beat is a SOLID element, not a tint: a
+              full-width ochre band (780x90) with 5 dark squares + "5 free credits" that
+              appears at 4.84 and leaves at 5.74, a big beat in BOTH intervals 4-5 and
+              5-6 (the only 2s gap in the 2.5-11.0s window). It sits in the hook layer's
+              empty area (body y240-330, below the button row), so it covers nothing; the
+              band is the strip's own background (paints behind its squares + label, the
+              fix-loop-#3 overlay lesson). Opacity-only, zero-jitter, motivated by the
+              spoken "5 free credits" (the hook's low-friction offer). */}
+          <div style={{ position: "absolute", left: 150, top: 240, width: 780, height: 90, borderRadius: 20,
+            background: C.ochre, opacity: win(t, A.hook_five, A.hook_five + 0.9, 0.15), pointerEvents: "none",
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 16, paddingLeft: 28, paddingRight: 28, boxSizing: "border-box" }}>
+            <div style={{ display: "flex", gap: 8 }}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <div key={n} style={{ width: 40, height: 40, borderRadius: 10, background: C.dark,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  fontFamily: FONT_M, fontWeight: 500, fontSize: 24, color: "#FFFFFF" }}>{n}</div>
+              ))}
+            </div>
+            <div style={{ fontFamily: FONT_U, fontWeight: 700, fontSize: 36, color: C.ink, whiteSpace: "nowrap" }}>
+              5 free credits
+            </div>
+          </div>
           {/* FIX LOOP #3 (decision 1a): sheet-wide ochre wash on the spoken "claim"
               (claim_w 6.72). The 4px border glow (fix loop #2) only lifted intervals
               6-7 to 1.13/1.07 (sub-2.0) - the brain still reads 5-10s as static. A
