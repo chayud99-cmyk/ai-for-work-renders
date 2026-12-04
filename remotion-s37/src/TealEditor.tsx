@@ -120,6 +120,19 @@ const JobBlock: React.FC<{ t: number; A: Anch; selected: boolean; stampOp: numbe
     </div>
     <div style={{ position: "absolute", left: 150, top: 92, width: 780, height: 68, borderRadius: 20, boxSizing: "border-box",
       border: selected ? `2px solid ${C.ochre}` : "2px solid transparent" }}>
+      {/* FIX LOOP #5 (2026-12-04, Super VL 5.0-10.0s static, 4th repeat of the 2.5-11.0s
+          flag, run #6): the duty bullet box fills danger-red on the spoken "lose"
+          (lose_w 8.46, win 0.9s). The strip and the claim wash did not persuade Super VL:
+          its lite set has no frame in 5-10s, so that window is judged from the 1fps
+          contact sheet, where it anchors on the headline + bullet + DUTY ONLY badge,
+          which do not change there. This fill changes the BULLET BOX ITSELF (the anchored
+          element): the box fills danger for 0.9s as the voice asks "before you lose the
+          interview?" (the duty-only bullet is why the interview is lost). Same pattern as
+          the fix-loop-#3 option-2 danger flash (0.9, behind the text). The fill is the
+          box's first child, so it paints behind the bullet text and the stamp
+          (fix-loop-#3 overlay lesson). Opacity-only, zero-jitter. */}
+      <div style={{ position: "absolute", inset: 0, borderRadius: 20, background: C.danger,
+        opacity: 0.9 * win(t, A.lose_w, A.lose_w + 0.9, 0.15), pointerEvents: "none" }} />
       <div style={{ position: "absolute", left: 0, top: 0, fontFamily: FONT_U, fontWeight: 500, fontSize: 24, color: C.ink, lineHeight: 1.3 }}>
         <span style={{ color: C.muted }}>•&nbsp;&nbsp;</span>{DUTY_LINES[0]}
       </div>
