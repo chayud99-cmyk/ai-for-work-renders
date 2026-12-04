@@ -4,7 +4,9 @@ import { L, UPPER_BODY_H } from "./layout";
 import { Anch } from "./timeline";
 import { clamp, pulse, ramp } from "./anim";
 
-// Upper half of the split screen: Maya's CV + the recruiter-skim timer (the problem).
+// Lower half of the split screen: Maya's CV + the recruiter-skim timer (the problem).
+// FIX LOOP #2 (2026-12-04): frame-0 redesign moved this panel from the upper half (460-920)
+// to the bottom (920-1380); the Teal mock is now on top and the headline sits between them.
 // ILLUSTRATIVE (code + brief only, never on screen): the CV persona "Maya" comes from the
 // locked hook; the contact line and the typed role "Administrative Assistant" are mock
 // inputs, not a real person's application (RAN IN THE TOOL: N, no live Teal run).

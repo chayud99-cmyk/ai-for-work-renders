@@ -5,7 +5,9 @@ import { Anch } from "./timeline";
 import { clamp, pulse, ramp } from "./anim";
 import { CLEAN_SUMMARY } from "./CvTimer";
 
-// Lower half of the split screen: the Teal Resume Builder mock (the fix).
+// Upper half of the split screen: the Teal Resume Builder mock (the fix).
+// FIX LOOP #2 (2026-12-04): frame-0 redesign moved this panel from the lower half (980-1380)
+// to the top (150-550); the headline now sits between it and the CV panel below.
 // It shows PROCESS: open Target Titles, type the role, save, Suggest Summary,
 // 3 options form, one is selected, the unsupported claim is struck, save.
 // UNVERIFIED (teal-verification-2026-12-04, items 6-7, OUTSTANDING, needs Bos

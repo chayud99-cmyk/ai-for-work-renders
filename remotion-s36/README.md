@@ -132,7 +132,7 @@ python3 ~/workspace/youtube-tools/run_qc_panel.py --video short36-en-teal-target
   --composition "split-screen-vertical" --ground "oxide #8C3B2F" \
   --story "countdown-flip" --mock-ui "Teal target-title field + AI summary generator + recruiter-skim timer" \
   --hook-shape story-scene --topic "Teal CV target title: add the role in 3 steps, AI summary, review before saving" \
-  --style "oxide ground, split-screen-vertical, Teal Resume Builder mock under the CV + skim timer" \
+  --style "oxide ground, split-screen-vertical, Teal Resume Builder mock above the CV + skim timer" \
   --template-checklist template-checklist.json \
   --seo-title "Teal CV Target Title: Job Seekers Add It in 3 Steps" --seo-query "Teal CV target title job seekers" --seo-tool "Teal" --seo-desc description.txt \
   --out qc-panel-report.md

@@ -5,9 +5,11 @@ import { easeOut, ramp } from "./anim";
 export type Click = { t: number; x: number; y: number };
 
 // Cursor rule (Fixed Template v2.3 #9): it exists and moves ONLY around a click. Park point is empty
-// space: the gap between the upper CV panel (ends y=920) and the lower Teal panel (starts y=980).
-// PARK (860,925): the 32x35 cursor spans (860-892, 925-960), entirely inside the empty gap.
-const PARK = { x: 860, y: 925 };
+// space: the oxide gap between the headline text (ends y~809) and the CV panel (starts y=920).
+// FIX LOOP #2 (2026-12-04): panels reordered, so PARK moved from the old inter-panel gap (860,925)
+// to the new gap below the headline. PARK (860,855): the 32x35 cursor spans (860-892, 855-890),
+// entirely inside the empty gap (headline text ends ~809 for every headline; CV panel starts 920).
+const PARK = { x: 860, y: 855 };
 
 export const Cursor: React.FC<{ t: number; clicks: Click[] }> = ({ t, clicks }) => {
   for (const c of clicks) {
