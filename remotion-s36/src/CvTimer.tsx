@@ -54,12 +54,12 @@ export const CvTimer: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
         <div style={{ position: "absolute", left: 24, top: 12, fontFamily: FONT_U, fontWeight: 500, fontSize: 28, color: C.muted }}>
           RECRUITER SKIM
         </div>
-        <div style={{ position: "absolute", left: 260, top: 18, width: 340, height: 20, borderRadius: 10, background: C.track, overflow: "hidden" }}>
-          <div style={{ position: "absolute", left: 0, top: 0, height: 20, width: (1 - p) * 340,
+        <div style={{ position: "absolute", left: 260, top: 18, width: 248, height: 20, borderRadius: 10, background: C.track, overflow: "hidden" }}>
+          <div style={{ position: "absolute", left: 0, top: 0, height: 20, width: (1 - p) * 248,
             background: landed ? C.success : C.ochre, borderRadius: 10 }} />
         </div>
-        <div style={{ position: "absolute", left: 616, top: 10, width: 140, textAlign: "right", fontFamily: FONT_M, fontWeight: 500, fontSize: 28,
-          color: landed ? C.success : C.ink }}>
+        <div style={{ position: "absolute", left: 524, top: 10, width: 232, textAlign: "right", fontFamily: FONT_M, fontWeight: 500, fontSize: 28,
+          color: landed ? C.success : C.ink, whiteSpace: "nowrap" }}>
           {landed ? "TITLE FOUND" : `${stepsLeft} steps left`}
         </div>
         {/* countdown-flip: the 3 step chips flip to done as each step completes */}

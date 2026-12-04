@@ -18,7 +18,7 @@ export const Headlines: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
     { t0: A.review_w, t1: A.credits_w, lines: ["Review every claim", "before saving"], size: 72 },
     { t0: A.credits_w, t1: A.recap_w, lines: ["Free Teal includes", "two AI summary credits"], size: 68 },
     { t0: A.recap_w, t1: A.sub_w, lines: ["A clear target title", "tells the reader the role"], size: 68 },
-    { t0: A.sub_w, t1: A.next_start, lines: ["Subscribe for the", "complete summary workflow"], size: 64 },
+    { t0: A.sub_w, t1: A.next_start, lines: ["Subscribe for the", "complete summary workflow"], size: 58 }, // S36 fix 2026-12-04: 64px measured 810px wide in the render (x 135..945), overflowed the 20:9 safe zone (x 150..930) and failed qc_phone_sim at t=30.5; 58px PIL-measures ~740px rendered, ~23px margin per side.
   ];
   return (
     <>
