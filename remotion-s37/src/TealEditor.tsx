@@ -143,7 +143,10 @@ const JobBlock: React.FC<{ t: number; A: Anch; selected: boolean; stampOp: numbe
 // FIX LOOP #1 continued (2026-12-04, H1 redesign): 62px tall, 22px text (PIL-measured:
 // option 2 wraps to 2 lines at 22px, 2 lines = 57px, fits the 62px card; options 1 and 3
 // are 1 line at 22px and centre vertically). S36 precedent floor for mock body text is 22px.
-const SugCard: React.FC<{ t: number; landAt: number; n: string; children: React.ReactNode; mark?: React.ReactNode; h?: number; gen?: number }> = ({ t, landAt, n, children, mark, h = 62, gen = 0 }) => {
+// FIX LOOP #3 (decision 1c): `danger` (0-1) tints the card danger-red - used by the audit
+// layer when the unsupported clause is struck (metric_remove). The fill sits behind the
+// text (paints after the card background, before the content), so the words stay readable.
+const SugCard: React.FC<{ t: number; landAt: number; n: string; children: React.ReactNode; mark?: React.ReactNode; h?: number; gen?: number; danger?: number }> = ({ t, landAt, n, children, mark, h = 62, gen = 0, danger = 0 }) => {
   const landed = ramp(t, landAt, 0.2);
   const flash = ramp(t, landAt, 0.1) * (1 - ramp(t, landAt + 0.2, 0.6));
   return (
@@ -156,6 +159,7 @@ const SugCard: React.FC<{ t: number; landAt: number; n: string; children: React.
       <div style={{ position: "absolute", inset: 0, opacity: landed }}>
         <div style={{ position: "absolute", inset: 0, borderRadius: 20, background: C.ochre, opacity: flash * 0.4 }} />
         <div style={{ position: "absolute", inset: 0, borderRadius: 20, background: C.lineSoft, boxSizing: "border-box" }} />
+        <div style={{ position: "absolute", inset: 0, borderRadius: 20, background: C.danger, opacity: danger }} />
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", paddingLeft: 20, paddingRight: 20, gap: 16 }}>
           <div style={{ fontFamily: FONT_M, fontWeight: 500, fontSize: 28, color: C.muted, flex: "none" }}>{n}</div>
           <div style={{ flex: 1, fontFamily: FONT_U, fontWeight: 600, fontSize: 22, color: C.ink, lineHeight: 1.3 }}>{children}</div>
@@ -231,6 +235,14 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             3 AI options · 5 free credits
           </div>
           <Btn x={670} y={168} w={260} h={44} fill={improveFill} color={C.ink} label="Improve with AI" size={30} op={improveOp} />
+          {/* FIX LOOP #3 (decision 1a): sheet-wide ochre wash on the spoken "claim"
+              (claim_w 6.72). The 4px border glow (fix loop #2) only lifted intervals
+              6-7 to 1.13/1.07 (sub-2.0) - the brain still reads 5-10s as static. A
+              gentle wash over the whole sheet body (0.12, S36 precedent: 2.76/2.73)
+              is a big beat in both the on (6-7) and off (7-8) intervals. Opacity-only,
+              zero-jitter. The border glow stays as the focus on the bullet box. */}
+          <div style={{ position: "absolute", inset: 0, background: C.ochre,
+            opacity: 0.12 * win(t, A.claim_w, A.claim_w + 0.9, 0.15), pointerEvents: "none" }} />
         </>
       );
     }
@@ -245,6 +257,14 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
               <SugCard t={t} landAt={land[i]} n={s.n} h={62} gen={genGlow}>{s.text}</SugCard>
             </div>
           ))}
+          {/* FIX LOOP #3 (decision 1b): sheet-wide ochre wash on the Improve click
+              (improve_click 12.77). The Generating breathe/ghost only lifted interval
+              12 to 0.96 (sub-2.0) - the brain still reads 11-14s as static. The wash
+              is a big beat in both the on (12-13) and off (13-14) intervals; the
+              breathe/ghost stay as the ongoing working state. Same pattern as the
+              claim wash (decision 1a). Opacity-only, zero-jitter. */}
+          <div style={{ position: "absolute", inset: 0, background: C.ochre,
+            opacity: 0.12 * win(t, A.improve_click, A.improve_click + 0.9, 0.15), pointerEvents: "none" }} />
         </>
       );
     }
@@ -258,7 +278,13 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             </SugCard>
           </div>
           <div style={{ position: "absolute", left: 0, top: 100, width: "100%", height: 62 }}>
-            <SugCard t={t} landAt={A.audit_start - 0.1} n="2" h={62}>
+            {/* FIX LOOP #3 (decision 1c): the card flashes danger when the unsupported
+                clause is struck (metric_remove 20.66, 0.9s). The strike alone only
+                lifted interval 20 to 0.72 - the brain reads 20-23s as static. The
+                danger fill is a big beat in both the on (20-21) and off (21-22)
+                intervals; it sits behind the text, so the words stay readable.
+                Opacity-only, zero-jitter. */}
+            <SugCard t={t} landAt={A.audit_start - 0.1} n="2" h={62} danger={0.9 * win(t, A.metric_remove, A.metric_remove + 0.9, 0.15)}>
               <span>{OPT2_HEAD}</span>
               <span style={{
                 color: clauseRemoved ? C.dangerText : clauseFlagged ? C.dangerText : C.ink,
@@ -343,7 +369,16 @@ export const TealEditor: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             { w: "Specific", g: "names the work", at: A.spec_w },
             { w: "Easy to explain", g: "say it in an interview", at: A.exp_w },
           ].map((r, i) => (
-            <div key={r.w} style={{ position: "absolute", left: 150, top: 220 + i * 64, width: 780, height: 64, display: "flex", alignItems: "center", gap: 16 }}>
+            <div key={r.w} style={{ position: "absolute", left: 150, top: 220 + i * 64, width: 780, height: 64, display: "flex", alignItems: "center", gap: 16,
+              /* FIX LOOP #3 (decision 1d): the row lights up ochre as its word is spoken
+                 (acc_w 28.76 / spec_w 29.56 / exp_w 30.96, 0.9s each). The rows appearing
+                 alone only lifted interval 28 to 1.96 and 29-30 to 0.33/0.72 - the brain
+                 reads 27-31s as static. Each flash is a big beat in its on and off
+                 intervals, so 28-31s has a beat every second. The flash is the row's own
+                 BACKGROUND (rgba) so it paints behind the check and text - a separate
+                 overlay div would paint on top of the in-flow flex text and hide it
+                 (caught on the f870/f900 stills). Opacity-only, zero-jitter. */
+              background: `rgba(227, 167, 47, ${win(t, r.at, r.at + 0.9, 0.15)})` }}>
               <div style={{ opacity: tick(r.at), flex: "none" }}><Check ok /></div>
               <div style={{ fontFamily: FONT_U, fontWeight: 700, fontSize: 32, color: C.ink, whiteSpace: "nowrap" }}>{r.w}</div>
               <div style={{ fontFamily: FONT_U, fontWeight: 500, fontSize: 24, color: C.muted, opacity: tick(r.at) }}>- {r.g}</div>

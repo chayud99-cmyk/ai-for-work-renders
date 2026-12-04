@@ -24,6 +24,16 @@ export const EndCard: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
         <div>{w("nt_summary", "Summary")}{w("nt_for", "for")}{w("nt_job", "Job")}{w("nt_seekers", "Seekers:")}</div>
         <div>{w("nt_six", "6")}{w("nt_steps", "Steps")}</div>
       </div>
+      {/* FIX LOOP #3 (decision 2): Subscribe pill on the end card (Super VL: the ending
+          has no CTA button). S36 precedent: ochre pill 360x80, "Subscribe" 40px bold ink,
+          below the title (ends ~931), above the subtitle band (1400-1500). Visual only,
+          no script change. Fades in at next_start + 0.3, fully visible by t=36. */}
+      <div style={{ position: "absolute", left: 360, top: 1020, width: 360, height: 80, borderRadius: 40,
+        background: C.ochre, display: "flex", alignItems: "center", justifyContent: "center",
+        fontFamily: FONT_U, fontWeight: 700, fontSize: 40, color: C.ink,
+        opacity: ramp(t, A.next_start + 0.3, 0.25) }}>
+        Subscribe
+      </div>
     </div>
   );
 };
