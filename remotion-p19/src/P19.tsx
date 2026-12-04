@@ -10,6 +10,14 @@
 //   = weight of displaced water < coin weight).
 // - Steel ship at x=+1.15: hollow hull enclosing air. Same steel, but the
 //   hull's AVERAGE density (steel + air) is < water, so it floats.
+//   HULL SHAPE (rule 13, 3D model fidelity — Bos 2026-12-04 16:30: a 3D model
+//   must match the real object; "mana ada kapal kotak dan lambungnya kotak"):
+//   the v1 hull was literally a box (all boxGeometry) and Bos rejected it.
+//   v2 builds the hull from a THREE.Shape plan-form outline + ExtrudeGeometry:
+//   pointed V bow + raked stem, widest amidships, tapered stern with a flat
+//   transom, curved/flared sides. The air pocket, waterline stripe and deck
+//   rim follow the same plan-form. Verified against a real-ship reference
+//   photo in local stills before the full render (see package §3).
 // - Displacement visualised honestly: when the ship settles, the water level
 //   rises 0.9 -> 0.97 (the ship pushes water aside = displaced volume).
 //
@@ -23,6 +31,7 @@ import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
+import { BufferAttribute, ExtrudeGeometry, Shape } from "three";
 import { C, FPS, H, W, guard, type P19Props, type Timeline } from "./timeline";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -49,6 +58,89 @@ const COIN_R = 0.32;
 const COIN_REST_Y = WATER_BOTTOM + 0.1; // -1.8 (coin thickness 0.09, tilted rest)
 const COIN_HELD_Y = 2.85;
 const SHIP_X = 1.15;
+
+// ---- Ship plan-form (top view): u = length axis (bow at -u), v = beam. ----
+// Pointed V bow, widest amidships, tapered stern with flat transom,
+// curved/flared sides. half: 0 = full outline, 1 = front half (v >= 0,
+// camera side — this half fades for the cutaway), -1 = back half (v <= 0).
+const HULL_LEN = 0.85; // half-length (footprint ~1.7 long, same as v1)
+const HULL_BEAM = 0.5; // half-beam amidships (footprint ~1.0 beam, same as v1)
+const HULL_STERN = 0.34; // half-beam at the transom
+const HULL_H = 0.66; // hull wall height (0.45..1.11, same as v1)
+
+const hullShape = (halfLen: number, halfBeam: number, sternBeam: number, half: 0 | 1 | -1): Shape => {
+  const s = new Shape();
+  const bow = -halfLen;
+  const stern = halfLen;
+  if (half === 1) {
+    // front half: bow tip -> bow flare -> midships -> stern taper -> transom
+    // -> centreline back to the bow tip
+    s.moveTo(bow, 0);
+    s.quadraticCurveTo(bow * 0.82, halfBeam * 0.76, bow * 0.62, halfBeam * 0.95);
+    s.lineTo(halfLen * 0.35, halfBeam);
+    s.quadraticCurveTo(halfLen * 0.75, halfBeam, stern, sternBeam);
+    s.lineTo(stern, 0);
+    s.lineTo(bow, 0);
+  } else if (half === -1) {
+    // back half (mirror of the front half)
+    s.moveTo(bow, 0);
+    s.lineTo(stern, 0);
+    s.lineTo(stern, -sternBeam);
+    s.quadraticCurveTo(halfLen * 0.75, -halfBeam, halfLen * 0.35, -halfBeam);
+    s.lineTo(bow * 0.62, -halfBeam * 0.95);
+    s.quadraticCurveTo(bow * 0.82, -halfBeam * 0.76, bow, 0);
+  } else {
+    // full outline
+    s.moveTo(bow, 0);
+    s.quadraticCurveTo(bow * 0.82, halfBeam * 0.76, bow * 0.62, halfBeam * 0.95);
+    s.lineTo(halfLen * 0.35, halfBeam);
+    s.quadraticCurveTo(halfLen * 0.75, halfBeam, stern, sternBeam);
+    s.lineTo(stern, -sternBeam);
+    s.quadraticCurveTo(halfLen * 0.75, -halfBeam, halfLen * 0.35, -halfBeam);
+    s.lineTo(bow * 0.62, -halfBeam * 0.95);
+    s.quadraticCurveTo(bow * 0.82, -halfBeam * 0.76, bow, 0);
+  }
+  return s;
+};
+
+// Extrude a plan-form shape into a vertical slab, then shape the SIDE
+// profile (the camera sees the ship broadside, so the plan taper alone is
+// invisible - the side profile must read as a ship too):
+// - raked stem: bow vertices lean aft as they rise (stem line ~17 deg off
+//   vertical at the tip, like a real cargo ship);
+// - rocker: the bottom edge rises toward bow and stern (the keel line
+//   climbs to meet the stem/transom instead of running flat).
+const extrudePlan = (halfLen: number, halfBeam: number, sternBeam: number, half: 0 | 1 | -1, depth: number,
+  opts: { rake?: number; rocker?: number; bend?: boolean } = {}): ExtrudeGeometry => {
+  const g = new ExtrudeGeometry(hullShape(halfLen, halfBeam, sternBeam, half), { depth, bevelEnabled: false });
+  g.rotateX(Math.PI / 2); // shape (u,v) -> (x=u, y=-w, z=v): plan flat, extrusion vertical-down
+  const rake = opts.rake ?? 0;
+  const rocker = opts.rocker ?? 0;
+  const pos = g.attributes.position as BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i); // local: -depth (bottom) .. 0 (top)
+    const t = (y + depth) / depth; // 0 at bottom, 1 at top
+    if (rake && x < -0.55) x += rake * t * Math.min(1, (-0.55 - x) / 0.3);
+    if (rocker) {
+      const end = Math.min(1, Math.max(0, (Math.abs(x) - 0.55) / 0.3));
+      // bottom edge only - except the thin bottom plate, which bends whole
+      if (opts.bend || y <= -depth + 0.001) y += rocker * end;
+    }
+    pos.setX(i, x);
+    pos.setY(i, y);
+  }
+  pos.needsUpdate = true;
+  return g;
+};
+
+// Static hull geometries (built once at module load).
+const GEO_HULL_FRONT = extrudePlan(HULL_LEN, HULL_BEAM, HULL_STERN, 1, HULL_H, { rake: 0.2, rocker: 0.18 });
+const GEO_HULL_BACK = extrudePlan(HULL_LEN, HULL_BEAM, HULL_STERN, -1, HULL_H, { rake: 0.2, rocker: 0.18 });
+const GEO_BOTTOM = extrudePlan(HULL_LEN, HULL_BEAM, HULL_STERN, 0, 0.08, { rake: 0.2, rocker: 0.18, bend: true });
+const GEO_AIR = extrudePlan(0.72, 0.42, 0.28, 0, 0.5, { rake: 0.2 });
+const GEO_STRIPE = extrudePlan(0.87, 0.51, 0.35, 0, 0.07, { rake: 0.2 });
+const GEO_DECK = extrudePlan(0.89, 0.54, 0.36, 0, 0.06, { rake: 0.2 });
 
 // Water surface height: rises when the ship settles (displacement).
 const surfaceY = (A: Record<string, number>, t: number): number =>
@@ -253,27 +345,22 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
           during the hull beat (the cutaway alone read as a pale grey box). */}
       <pointLight position={[SHIP_X, 0.83 + shipY(A, t), 0.4]} intensity={glow * 2.2} color="#66AAFF" distance={3.5} />
 
-      {/* The steel ship: hollow hull enclosing air (the air is the point) */}
+      {/* The steel ship: hollow hull enclosing air (the air is the point).
+          v2 hull: REAL ship plan-form (extruded outline, NOT boxes) — pointed
+          V bow + raked stem, widest amidships, tapered stern, curved sides.
+          The hull is split into a FRONT half (camera side) and a BACK half:
+          the FRONT half is the cutaway — it fades to 25% opacity during the
+          hull beat so the glowing air pocket inside becomes visible. */}
       <group position={[SHIP_X, shipY(A, t), 0]}>
-        {/* hull bottom plate */}
-        <mesh position={[0, 0.45, 0]} castShadow receiveShadow>
-          <boxGeometry args={[1.7, 0.08, 1.0]} />
+        {/* hull bottom plate (plan-form, 0.41..0.49) */}
+        <mesh position={[0, 0.49, 0]} geometry={GEO_BOTTOM} castShadow receiveShadow>
           <meshStandardMaterial color={C.steel} roughness={0.35} metalness={0.65} />
         </mesh>
-        {/* bow + stern walls */}
-        <mesh position={[-0.81, 0.78, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.08, 0.66, 1.0]} />
+        {/* hull walls: back half (opaque) + front half (cutaway fade) */}
+        <mesh position={[0, 1.11, 0]} geometry={GEO_HULL_BACK} castShadow receiveShadow>
           <meshStandardMaterial color={C.steel} roughness={0.35} metalness={0.65} />
         </mesh>
-        <mesh position={[0.81, 0.78, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.08, 0.66, 1.0]} />
-          <meshStandardMaterial color={C.steel} roughness={0.35} metalness={0.65} />
-        </mesh>
-        {/* port + starboard walls — the FRONT wall is a cutaway: it fades to
-            25% opacity during the hull beat so the glowing air pocket inside
-            becomes visible (the whole point of the explanation). */}
-        <mesh position={[0, 0.78, 0.46]} castShadow receiveShadow>
-          <boxGeometry args={[1.7, 0.66, 0.08]} />
+        <mesh position={[0, 1.11, 0]} geometry={GEO_HULL_FRONT} castShadow receiveShadow>
           <meshStandardMaterial
             color={C.steel}
             roughness={0.35}
@@ -283,17 +370,11 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
           />
         </mesh>
         {/* waterline stripe (painted on the hull, rides with the ship) */}
-        <mesh position={[0, 1.0, 0]} castShadow={false}>
-          <boxGeometry args={[1.74, 0.07, 1.04]} />
+        <mesh position={[0, 1.035, 0]} geometry={GEO_STRIPE} castShadow={false}>
           <meshStandardMaterial color="#B03A2E" roughness={0.5} metalness={0.2} />
         </mesh>
-        <mesh position={[0, 0.78, -0.46]} castShadow receiveShadow>
-          <boxGeometry args={[1.7, 0.66, 0.08]} />
-          <meshStandardMaterial color={C.steel} roughness={0.35} metalness={0.65} />
-        </mesh>
         {/* air pocket inside the hull — glows during the hull beat */}
-        <mesh position={[0, 0.83, 0]}>
-          <boxGeometry args={[1.55, 0.5, 0.84]} />
+        <mesh position={[0, 1.08, 0]} geometry={GEO_AIR}>
           <meshStandardMaterial
             color={C.airPocket}
             roughness={0.15}
@@ -304,9 +385,8 @@ const Scene: React.FC<{ tl: Timeline }> = ({ tl }) => {
             emissiveIntensity={glow * 0.9}
           />
         </mesh>
-        {/* deck rim */}
-        <mesh position={[0, 1.13, 0]} castShadow>
-          <boxGeometry args={[1.78, 0.06, 1.08]} />
+        {/* deck rim (plan-form, 1.10..1.16) */}
+        <mesh position={[0, 1.16, 0]} geometry={GEO_DECK} castShadow>
           <meshStandardMaterial color={C.steelDark} roughness={0.4} metalness={0.6} />
         </mesh>
         {/* superstructure + bridge windows + funnel */}
