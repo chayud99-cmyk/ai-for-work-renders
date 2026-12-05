@@ -15,6 +15,8 @@ export const C = {
   hair: "#4A2E1A",
   hairStrand: "#5C3A22",
   hairDark: "#33200F",
+  hairLight: "#7A4E2C",
+  hairDeep: "#241608",
   paper: "#FFFFFF",
   chargeBlue: "#66AAFF",
   chargePlus: "#FFD76A",
