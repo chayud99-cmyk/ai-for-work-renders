@@ -474,7 +474,7 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
         <Stars count={200} seed={111} minY={-2} />
         <Earth p={[0, -12, -7]} r={8.5} t={t} />
         {/* capsule, drifting away at the top */}
-        <group position={[-1.5, 3.8 + Math.sin(t * 0.5) * 0.1, -1]}>
+        <group position={[-3.2, 3.8 + Math.sin(t * 0.5) * 0.1, -1]}>
           <mesh rotation={[0, 0, Math.PI / 2]}>
             <cylinderGeometry args={[0.45, 0.45, 1.2, 16]} />
             <meshStandardMaterial color={C.rocketWhite} roughness={0.4} metalness={0.3} />
@@ -593,7 +593,7 @@ const Labels: React.FC<{ t: number; a: Record<string, number> }> = ({ t, a }) =>
   );
   // Altitude readout: holds 0 km until the climb starts, then follows the
   // narrative altitude 0 -> 8.8 -> 11 -> 19 -> 30 -> 39 -> 100 -> 400 km.
-  const alt = t < a.bab2_w ? 0 : interpolate(t, [a.bab2_w, a.everest_w, a.plane_w, a.armstrong_w, a.thirty_w, a.baum_w, a.karman_w, a.iss_w], [0, 8.8, 11, 19, 30, 39, 100, 400], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const alt = t < a.bab2_w ? 0 : interpolate(t, [a.bab2_w, a.everest_w, a.plane_w, a.armstrong_w, a.thirty_w, a.baum_w, a.para_w, a.karman_w, a.iss_w], [0, 8.8, 11, 19, 30, 39, 2.5, 100, 400], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const altTxt = alt < 20 ? alt.toFixed(1) : String(Math.round(alt));
   const altOp = win(t, a.hook_mid, a.recap_w);
   // Pressure bar: SC-02 only, barometric law p = 100% * 0.5^(alt/5.5).
