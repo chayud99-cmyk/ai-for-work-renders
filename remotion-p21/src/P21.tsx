@@ -52,7 +52,7 @@ import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remo
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
-import { CanvasTexture, SphereGeometry } from "three";
+import { CanvasTexture, Color, SphereGeometry } from "three";
 import { C, FPS, H, W, guard, type CamOverride, type P21Props, type Timeline } from "./timeline";
 import {
   backsplashTexture,
@@ -235,24 +235,29 @@ const Dipole: React.FC<{
     scale={scale}
     rotation={axis === "y" ? [0.3, spin, 0] : [spin, 0, 0.4]}
   >
-    <mesh position={[0.13, 0, 0]} castShadow={false}>
-      {/* Fix pass #2: radii 0.085/0.065 -> 0.075/0.058 — the dipoles were
-          as big as the food lumps and read as toy balls ON the mound. */}
-      <sphereGeometry args={[0.075, 12, 12]} />
+    <mesh position={[0.1, 0, 0]} castShadow={false}>
+      {/* Fix pass #3 (judge fail #1): radii 0.075/0.058 -> 0.052/0.040 and
+          roughness 0.3 -> 0.95 with envMapIntensity 0.25 — the dipoles were
+          perfect glossy balls that read as toy pom-poms ON the food. Matte
+          + smaller + half-buried (see placement below) so they read as a
+          small detail ON food, never the first thing the eye sees. */}
+      <sphereGeometry args={[0.052, 12, 12]} />
       <meshStandardMaterial
         color={dim ? "#7A93A6" : C.moleculeRed}
-        roughness={0.3}
+        roughness={0.95}
         metalness={0}
+        envMapIntensity={0.25}
         transparent
         opacity={opacity}
       />
     </mesh>
-    <mesh position={[-0.13, 0, 0]} castShadow={false}>
-      <sphereGeometry args={[0.058, 12, 12]} />
+    <mesh position={[-0.1, 0, 0]} castShadow={false}>
+      <sphereGeometry args={[0.04, 12, 12]} />
       <meshStandardMaterial
         color={dim ? "#93A8B8" : C.moleculeWhite}
-        roughness={0.3}
+        roughness={0.95}
         metalness={0}
+        envMapIntensity={0.25}
         transparent
         opacity={opacity}
       />
@@ -262,9 +267,12 @@ const Dipole: React.FC<{
 
 // Surface dipoles on the food mound (upper-front hemisphere, so they read
 // from every camera angle in the video). [theta from +y, phi around y]
+// Fix pass #3: 8 -> 5 dipoles — the judge counted ~15 glossy spheres
+// dominating every close frame. Five small matte dipoles is enough to keep
+// the water-molecule concept while the mound reads as food first.
 const SURFACE_DIPOLES: [number, number][] = [
-  [0.6, -0.9], [0.7, -0.3], [0.55, 0.35], [0.8, 0.9],
-  [1.0, -0.6], [1.1, 0.1], [0.95, 0.7], [1.25, -0.15],
+  [0.6, -0.9], [0.55, 0.35], [0.8, 0.9],
+  [1.1, 0.1], [1.25, -0.15],
 ];
 // Interior dipoles (inside the mound — hidden until the cutaway fade).
 const INNER_DIPOLES: [number, number, number][] = [
@@ -296,28 +304,36 @@ const STEAM_PUFFS = [
   { x: -0.2, z: -0.05, ph: 0.93 },
 ];
 
-const Steam: React.FC<{ t: number; level: number; camAngle: number }> = ({ t, level, camAngle }) => {
+const Steam: React.FC<{ t: number; level: number; camAngle: number; boost?: number }> = ({ t, level, camAngle, boost = 0 }) => {
   if (level <= 0.01) return null;
   const tex = steamTexture();
+  // Fix pass #3 (judge fail #2): the payoff steam was INVISIBLE in f418 /
+  // f444 — light grey #C7D0D6 on the white oven front / white counter. Once
+  // the plate has come out (boost 0->1 from plate_lift), the wisp gets
+  // bigger, taller, more opaque (capped 0.7) and a darker cool-grey tint
+  // (#8E9AA2) so it reads against white at a fast glance. Tuned twice:
+  // cap 0.8 / size x1.4 / tint #7E8B94 read as a broad grey fog bank in
+  // front of the dark door at f192/f336; cap 0.6 / x1.2 / #9AA6AD was
+  // wispy at f192 but vanished against the mid-grey cavity at f418.
+  // 0.7 / x1.3 / #8E9AA2 is the middle: a defined narrow wisp, visible
+  // on white AND on grey, never a slab. f84 (boost 0, against the
+  // mid-grey cavity wall) is unchanged. Radial-gradient alpha texture,
+  // no discs, no balls — still a wisp.
+  const tint = new Color("#C7D0D6").lerp(new Color("#8E9AA2"), boost);
   return (
     <>
       {STEAM_PUFFS.map((p, i) => {
         const cycle = ((t * 0.5 + p.ph * 1.4) % 1.4) / 1.4;
-        const y = 0.5 + cycle * 1.35;
-        const o = level * 0.9 * Math.sin(Math.PI * cycle);
+        const y = 0.5 + cycle * (1.35 + 0.25 * boost);
+        const o = Math.min(0.7, level * 0.9 * Math.sin(Math.PI * cycle) * (1 + 0.85 * boost));
         if (o <= 0.01) return null;
-        const s = 0.5 + cycle * 0.9;
+        const s = (0.5 + cycle * 0.9) * (1 + 0.3 * boost);
         const x = p.x + 0.16 * Math.sin(Math.PI * cycle + p.ph * 6.28) + 0.1 * cycle;
         const z = p.z + 0.08 * Math.sin(Math.PI * cycle + p.ph * 4.0);
         return (
           <mesh key={i} position={[x, y, z]} rotation={[0, camAngle, 0]} castShadow={false}>
             <planeGeometry args={[s, s * 1.3]} />
-            {/* Fix pass #2: the wisp is tinted light cool-grey (#C7D0D6),
-                NOT pure white — pure white vanishes against the white oven
-                base / marble when the plate sits out (f418: zero visible
-                steam). The grey veil reads on white AND on the mid-grey
-                cavity wall. */}
-            <meshBasicMaterial map={tex} color="#C7D0D6" transparent opacity={o} depthWrite={false} />
+            <meshBasicMaterial map={tex} color={tint} transparent opacity={o} depthWrite={false} />
           </mesh>
         );
       })}
@@ -371,8 +387,22 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   // Fix pass #2: before the waves hit (t < waves_w = 8.04 s) the molecules
   // are a DETAIL on the food, not the subject — 0.55x scale, 0.6 opacity.
   // They ramp to full size/opacity over 1 s once the waves hit.
-  const molK = t < A.waves_w ? 0.55 : 0.55 + 0.45 * sstep((t - A.waves_w) / 1.0);
-  const molO = t < A.waves_w ? 0.6 : 0.6 + 0.4 * sstep((t - A.waves_w) / 1.0);
+  // Fix pass #3: 0.55 -> 0.45 scale, 0.6 -> 0.45 opacity pre-wave (f0
+  // showed red blobs through the mesh), and in the payoff / CTA beat
+  // (t >= trans_w: f418/f425/f444) they dim again (0.65x opacity, 0.8x
+  // scale) — hot food on the counter must read as FOOD, the molecules
+  // are a small detail there, never the subject.
+  const payoffK = t >= A.trans_w ? 0.65 : 1;
+  const molK =
+    (t < A.waves_w ? 0.45 : 0.45 + 0.55 * sstep((t - A.waves_w) / 1.0)) *
+    (t >= A.trans_w ? 0.8 : 1);
+  const molO =
+    (t < A.waves_w ? 0.45 : 0.45 + 0.55 * sstep((t - A.waves_w) / 1.0)) * payoffK;
+  // Fix pass #3: steam boost 0->1 over 1 s from plate_lift — once the plate
+  // has come out onto the white counter, the wisp must read against white
+  // (see Steam). Stays boosted through the CTA / micro-loop to the end, so
+  // f444 keeps visible steam too. f84 (t < plate_lift) is untouched.
+  const steamBoost = t < A.plate_lift ? 0 : sstep((t - A.plate_lift) / 1.0);
 
   // Camera azimuth (same table as CameraRig) — the steam planes yaw with
   // it so they stay face-on through the video's small orbit.
@@ -983,13 +1013,14 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
             opacity={1 - 0.55 * cut}
           />
         </mesh>
-        {/* food mound: warm orange-brown, fades during the plate beat so the
-            interior molecules show (same cutaway pattern as P19's hull).
-            Fix pass #2 (judge fail): the v1 mound was a SMOOTH textureless
-            dome — it never read as food. Now a displaced lumpy geometry +
-            blotchy food texture (golden / toasted / sauce variation) +
-            gloss (roughness 0.9 -> 0.55) so it reads as a hot sauced mound
-            first, with the dipoles as a detail on it. */}
+        {/* food mound: warm orange-brown.
+            Fix pass #3 (judge fail #1): the cutaway fade was 1 - 0.65*cut —
+            at f336 the mound went semi-transparent and the balls floated
+            off it like a molecule diagram. Now 1 - 0.10*cut: the mound
+            stays OPAQUE in the cutaway with the molecules ON its surface.
+            The plate x-ray (below, 0.55 fade) is what carries the
+            "almost no water in the plate" beat; the interior dipoles stay
+            hidden inside the opaque mound. */}
         <mesh position={[0, 0.1, 0]} scale={[1, 0.55, 1]} castShadow geometry={moundGeo}>
           <meshStandardMaterial
             map={foodTex}
@@ -998,20 +1029,23 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
             metalness={0}
             envMapIntensity={0.7}
             transparent
-            opacity={1 - 0.65 * cut}
+            opacity={1 - 0.1 * cut}
           />
         </mesh>
-        {/* three small lumps on the mound so it reads as food, not a ball */}
-        {[[0.3, 0.32, 0.15], [-0.28, 0.3, 0.2], [0.05, 0.36, -0.25]].map(([x, y, z], i) => (
+        {/* three small lumps on the mound so it reads as food, not a ball.
+            Fix pass #3: r 0.19 -> 0.13, sunk deeper (y 0.30-0.36 -> 0.24-0.28)
+            and recoloured foodDark -> foodOrange — at r 0.19 in dark brown
+            they read as giant red balls on the mound (f84/f192/f418). */}
+        {[[0.3, 0.26, 0.15], [-0.28, 0.24, 0.2], [0.05, 0.28, -0.25]].map(([x, y, z], i) => (
           <mesh key={i} position={[x, y, z]} castShadow={false}>
-            <sphereGeometry args={[0.19, 16, 16]} />
+            <sphereGeometry args={[0.13, 16, 16]} />
             <meshStandardMaterial
               map={foodTex}
-              color={C.foodDark}
+              color={C.foodOrange}
               roughness={0.6}
               metalness={0}
               transparent
-              opacity={1 - 0.65 * cut}
+              opacity={1 - 0.1 * cut}
             />
           </mesh>
         ))}
@@ -1021,11 +1055,15 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
             dominated the hook frame. Now they sit ON the ellipsoid surface
             (0.66 / 0.38 semi-axes, nestled into the food) and are 0.55x /
             0.6 opacity before the waves hit, ramping to full only once the
-            waves start — at f0 the viewer sees FOOD with a detail on it. */}
+            waves start — at f0 the viewer sees FOOD with a detail on it.
+            Fix pass #3: 0.66/0.38 -> 0.60/0.33 semi-axes — the centres now
+            sit ~0.05 INSIDE the mound surface (semi-axes 0.65/0.3575), so
+            the small matte spheres are HALF-BURIED in the food instead of
+            sitting on top of it like pom-poms. */}
         {SURFACE_DIPOLES.map(([theta, phi], i) => {
-          const x = 0.66 * Math.sin(theta) * Math.sin(phi);
-          const y = 0.1 + 0.38 * Math.cos(theta);
-          const z = 0.66 * Math.sin(theta) * Math.cos(phi);
+          const x = 0.6 * Math.sin(theta) * Math.sin(phi);
+          const y = 0.1 + 0.33 * Math.cos(theta);
+          const z = 0.6 * Math.sin(theta) * Math.cos(phi);
           return (
             <Dipole
               key={i}
@@ -1047,7 +1085,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         {PLATE_DIPOLES.map(([x, y, z], i) => (
           <Dipole key={i} pos={[x, y, z]} spin={0.4 * i} axis="y" dim opacity={0.95 * cut} />
         ))}
-        <Steam t={t} level={steam} camAngle={camAngle} />
+        <Steam t={t} level={steam} camAngle={camAngle} boost={steamBoost} />
       </group>
 
       <WaveRings t={t} on={wavesOn} />
