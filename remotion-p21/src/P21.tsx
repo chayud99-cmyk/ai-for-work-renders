@@ -1,0 +1,998 @@
+// Part 21 — FULL 3D: microwave heats the food, not the plate (2.45 GHz).
+// 1080x1920, 24fps, 20.00s (480 frames). All motion driven by useCurrentFrame
+// + words.json anchors (timeline.json). Camera via declarative CameraRig
+// (no useFrame), per @remotion/three. Config keeps swangle (see remotion.config.ts).
+//
+// GEOMETRY (physically honest, exaggerated scale so the eye can see it):
+// - Countertop microwave oven (reference: Farberware 0.7 cu ft, white —
+//   reference-microwave.jpg): white enamel body W 4.1 x H 2.265 x D 2.7
+//   (W:H 1.81, matches the reference front), left-hinged door (BLACK glass
+//   face + inset perforated mesh window you can partly see through, like
+//   the real door screen), right control panel (black, small dark display
+//   with green digits + labelled button grid + muted STOP/START), side vents
+//   both sides, feet. Fix loop #3 (FINAL): the coordinator pixel-measured
+//   the reference AND the loop-#2 model (measure_front_face.py) and the
+//   loop-#2 targets were WRONG (they matched the model's own values).
+//   True reference: door face 79.2% of body width x 75.4% of body height,
+//   top band 9.8%, bottom base 14.8%, panel 15.1% wide, divider seam 1.1%,
+//   mesh ~63% of face width x ~50% of face height, brand FARBERWARE below
+//   the mesh. Loop #2 had door 54.8% x 67.4%, panel 27.8%, divider 8.6%,
+//   base 25.7%, mesh 69% of face height. This loop rebuilds the whole
+//   front-face layout to the measured reference numbers. The body is built
+//   from PANELS, not a solid box — the door opens onto a real cavity (dark
+//   liner + glass turntable + warm interior light), so the open door never
+//   reveals a solid face.
+// - White ceramic plate (r 0.9) + food mound (warm orange-brown, roughness
+//   0.9). Plate slides out of the oven onto the counter (payoff), then back
+//   in for the micro-loop (CTA). Water molecules = red/white dipole pairs:
+//   8 on the food surface (spin fast when the waves hit), 4 inside the food
+//   (revealed when the mound fades), 3 dim ones inside the plate slab
+//   (revealed by the plate x-ray, NEVER spin — the plate has almost no water).
+// - Waves = amber rings sweeping from the oven across the food, through the
+//   plate (visible ripples for the eye — real microwaves are invisible).
+// - Steam = soft white sprites rising from the food (follow the plate).
+//
+// RULE 13 FIDELITY: a microwave IS a box — the details are what make it read
+// as a microwave, not a plain box: BLACK door face + inset mesh window +
+// control panel + small display with digits + turntable + vents both sides
+// + the W:H 1.81:1 front. Verified against the reference photo in local
+// stills before the full render (see package §3).
+//
+// MATERIAL LESSONS from the P19 pilot (do not regress):
+// - metalness <= 0.7, roughness ~0.3-0.4, bright base colour, ambient >= 0.55,
+//   key >= 1.9 — metalness 1.0 with no env map renders BLACK.
+// - White enamel: roughness 0.4, key 1.9 — P20 lesson: white blows out to
+//   pure white if the key is too hot or roughness too low.
+// - Door window must NOT read as a black hole: semi-transparent mesh texture
+//   over a lit cavity (interior light + visible turntable/food through it).
+// - Steam: small sprites, low opacity, rising — never grey blobs.
+
+import React, { useMemo } from "react";
+import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { ThreeCanvas } from "@remotion/three";
+import { useThree } from "@react-three/fiber";
+import { ContactShadows } from "@react-three/drei";
+import { CanvasTexture } from "three";
+import { C, FPS, H, W, guard, type CamOverride, type P21Props, type Timeline } from "./timeline";
+import { backsplashTexture, marbleTextures, setupEnv, wallGradientTexture } from "./textures";
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const easeIn = (x: number) => x * x;
+const easeOut = (x: number) => 1 - (1 - x) * (1 - x);
+const sstep = (x: number) => {
+  const c = clamp01(x);
+  return c * c * (3 - 2 * c);
+};
+
+// Opacity window with 0.15 s fades (mirrors P18/P19 win()).
+const win = (t: number, t0: number, t1: number): number => {
+  if (t < t0 || t > t1) return 0;
+  // A window starting at t=0 must be FULLY visible in frame 0 (Panel sends
+  // frame n=0 literally) — no fade-in from nothing at the very first frame.
+  if (t0 <= 0) return t > t1 - 0.15 ? (t1 - t) / 0.15 : 1;
+  if (t < t0 + 0.15) return (t - t0) / 0.15;
+  if (t > t1 - 0.15) return (t1 - t) / 0.15;
+  return 1;
+};
+
+// ---- Oven layout (world units; counter top y=-1.46, oven y -1.1825..1.0825) ----
+// Body W 4.1 x H 2.265 -> W:H 1.81 (reference front). D1/D4 fix loop #1.
+// (First pass used W 4.3: the body went full-bleed, ~2 px margins in the
+// front still and ~1 px at video frame 0 — shrunk to 4.1 for ~25 px margins.)
+const OVEN_X0 = -2.05; // left edge
+const OVEN_X1 = 2.05; // right edge
+// Loop #3: door face right edge at 1.2956 (81.6% of body width —
+// coordinator pixel measurement of the reference; loop #2 used 0.9).
+const DOOR_X1 = 1.2956; // door right edge (thin seam, then the panel)
+const HINGE: [number, number, number] = [OVEN_X0, -0.05, 1.35];
+const CAVITY_X = -0.5; // turntable / plate-inside centre x
+const CAVITY_Z = 0.05;
+const PLATE_R = 0.9;
+const PLATE_IN: [number, number, number] = [CAVITY_X, -0.9275, CAVITY_Z];
+const PLATE_OUT: [number, number, number] = [0, -1.41, 3.0];
+
+// Door open angle (rad, ~80 deg). Hinge on the LEFT edge; the free edge
+// swings out toward the camera (+z) and left.
+const DOOR_OPEN = -1.4;
+
+// Door swing 0..1: opens after door_w, closes once the plate is out, opens
+// again for the micro-loop (transition), closes as the video ends so the
+// last frame matches frame 0 (oven closed, plate inside).
+const doorOpen01 = (A: Record<string, number>, t: number): number => {
+  if (t < A.door_w) return 0;
+  if (t < A.door_w + 1.14) return easeOut((t - A.door_w) / 1.14);
+  if (t < A.plate_lift + 1.0) return 1;
+  if (t < A.plate_lift + 1.84) return 1 - easeInOut((t - A.plate_lift - 1.0) / 0.84);
+  if (t < A.trans_w) return 0;
+  if (t < A.trans_w + 1.0) return easeOut((t - A.trans_w) / 1.0);
+  if (t < 18.3) return 1;
+  if (t < A.end_last) return 1 - easeInOut((t - 18.3) / (A.end_last - 18.3));
+  return 0;
+};
+const easeInOut = (x: number) => {
+  const c = clamp01(x);
+  return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2;
+};
+
+// Plate slide 0..1: out during door_w..plate_lift, back in during the CTA.
+const plateSlide = (A: Record<string, number>, t: number): number => {
+  if (t < A.door_w) return 0;
+  if (t < A.plate_lift) return sstep((t - A.door_w) / (A.plate_lift - A.door_w));
+  if (t < A.cta_w) return 1;
+  if (t < 18.2) return 1 - sstep((t - A.cta_w) / (18.2 - A.cta_w));
+  return 0;
+};
+
+const platePose = (A: Record<string, number>, t: number): [number, number, number] => {
+  const p = plateSlide(A, t);
+  const x = PLATE_IN[0] + (PLATE_OUT[0] - PLATE_IN[0]) * p;
+  const y = PLATE_IN[1] + (PLATE_OUT[1] - PLATE_IN[1]) * p + 0.15 * Math.sin(Math.PI * p);
+  const z = PLATE_IN[2] + (PLATE_OUT[2] - PLATE_IN[2]) * p;
+  return [x, y, z];
+};
+
+// Steam level: faint through the mesh at the hook, thickens slightly as
+// the hook sentence ends, burst when the door opens, steady while the food
+// sits out, strong again for the micro-loop.
+const steamLevel = (A: Record<string, number>, t: number): number => {
+  if (t < A.hook_end) return 0.3;
+  if (t < A.door_w) return 0.3 + 0.1 * ((t - A.hook_end) / (A.door_w - A.hook_end));
+  if (t < 3.0) return 0.4 + 0.35 * ((t - A.door_w) / (3.0 - A.door_w));
+  if (t < 5.0) return 0.75;
+  if (t < 5.2) return 0.75 - 0.35 * ((t - 5.0) / 0.2);
+  if (t < A.trans_w) return 0.4;
+  if (t < A.cta_w) return 0.45;
+  return 0.45 + 0.2 * clamp01((t - A.cta_w) / (A.end_last - A.cta_w));
+};
+
+// Molecule spin phase (rad): analytic integral of the speed profile —
+// 0 before the waves, ramp 0->7 rad/s over 1.3 s, hold to number_end,
+// decay 7->1.5 over 1.1 s, hold to trans_w, decay 1.5->0.5 over 1.52 s,
+// hold 0.5 to the end. Continuous by construction (checked numerically).
+const spinPhase = (A: Record<string, number>, t: number): number => {
+  const w0 = A.waves_w;
+  const w1 = w0 + 1.3; // ramp end (speed 7)
+  const n0 = A.number_end;
+  const n1 = n0 + 1.1; // decay end (speed 1.5)
+  const r0 = A.trans_w;
+  const r1 = r0 + 1.52; // decay end (speed 0.5)
+  if (t < w0) return 0;
+  if (t < w1) return (7 / (2 * 1.3)) * (t - w0) * (t - w0);
+  const p1 = (7 / (2 * 1.3)) * 1.3 * 1.3; // 4.55 at w1
+  if (t < n0) return p1 + 7 * (t - w1);
+  const p2 = p1 + 7 * (n0 - w1); // 35.35 at n0
+  if (t < n1) {
+    const d = t - n0;
+    return p2 + 7 * d - (5.5 / (2 * 1.1)) * d * d;
+  }
+  const p3 = p2 + 7 * 1.1 - (5.5 / (2 * 1.1)) * 1.1 * 1.1; // 40.025 at n1
+  if (t < r0) return p3 + 1.5 * (t - n1);
+  const p4 = p3 + 1.5 * (r0 - n1); // 45.875 at r0
+  if (t < r1) {
+    const d = t - r0;
+    return p4 + 1.5 * d - (1.0 / (2 * 1.52)) * d * d;
+  }
+  const p5 = p4 + 1.5 * 1.52 - (1.0 / (2 * 1.52)) * 1.52 * 1.52; // 47.395 at r1
+  return p5 + 0.5 * (t - r1);
+};
+
+// Cutaway fade 0..1 during the plate beat (plate_w..plate_end): the food
+// mound goes translucent, the plate goes x-ray, the hidden dipoles appear.
+const cutaway = (A: Record<string, number>, t: number): number => {
+  if (t < A.plate_w) return 0;
+  if (t < A.plate_w + 0.3) return (t - A.plate_w) / 0.3;
+  if (t < A.plate_end - 0.3) return 1;
+  if (t < A.plate_end) return (A.plate_end - t) / 0.3;
+  return 0;
+};
+
+// Camera rig: declarative dolly + orbit, derived from the Remotion frame.
+// `cam` is a verification-only override (side/broadside stills for the
+// pre-render gate): when absent the video orbit below is used unchanged.
+const CameraRig: React.FC<{ t: number; cam?: CamOverride }> = ({ t, cam }) => {
+  const camera = useThree((s) => s.camera);
+  const angle = cam
+    ? cam.angle
+    : interpolate(t, [0, 5, 8, 11, 15, 20], [-0.1, -0.06, -0.02, 0.0, 0.0, -0.06]);
+  const dist = cam
+    ? (cam.dist ?? 12)
+    : interpolate(t, [0, 2, 5, 8, 11, 15, 20], [12.4, 13.0, 13.0, 11.8, 11.8, 12.2, 12.4]);
+  const y = cam
+    ? (cam.y ?? 0.6)
+    : interpolate(t, [0, 5, 8, 11, 15, 20], [1.0, 1.0, 0.6, -0.35, 0.3, 1.0]);
+  const lookY = cam
+    ? (cam.lookY ?? -0.1)
+    : interpolate(t, [0, 5, 8, 11, 15, 20], [-0.4, -0.4, -0.6, -0.9, -0.6, -0.4]);
+  const lookZ = cam
+    ? (cam.lookZ ?? 0)
+    : interpolate(t, [0, 5, 8, 15, 20], [0, 0.8, 1.4, 1.4, 0]);
+  camera.position.set(Math.sin(angle) * dist, y, Math.cos(angle) * dist);
+  camera.lookAt(0, lookY, lookZ);
+  return null;
+};
+
+// One water dipole: red O + white H pair (a water molecule, H2O, drawn as a
+// dipole pair so the spin reads). `spin` rotates it around its own centre.
+const Dipole: React.FC<{
+  pos: [number, number, number];
+  spin: number;
+  axis: "y" | "x";
+  dim?: boolean;
+  opacity?: number;
+}> = ({ pos, spin, axis, dim, opacity = 1 }) => (
+  <group position={pos} rotation={axis === "y" ? [0.3, spin, 0] : [spin, 0, 0.4]}>
+    <mesh position={[0.13, 0, 0]} castShadow={false}>
+      <sphereGeometry args={[0.085, 12, 12]} />
+      <meshStandardMaterial
+        color={dim ? "#7A93A6" : C.moleculeRed}
+        roughness={0.3}
+        metalness={0}
+        transparent
+        opacity={opacity}
+      />
+    </mesh>
+    <mesh position={[-0.13, 0, 0]} castShadow={false}>
+      <sphereGeometry args={[0.065, 12, 12]} />
+      <meshStandardMaterial
+        color={dim ? "#93A8B8" : C.moleculeWhite}
+        roughness={0.3}
+        metalness={0}
+        transparent
+        opacity={opacity}
+      />
+    </mesh>
+  </group>
+);
+
+// Surface dipoles on the food mound (upper-front hemisphere, so they read
+// from every camera angle in the video). [theta from +y, phi around y]
+const SURFACE_DIPOLES: [number, number][] = [
+  [0.6, -0.9], [0.7, -0.3], [0.55, 0.35], [0.8, 0.9],
+  [1.0, -0.6], [1.1, 0.1], [0.95, 0.7], [1.25, -0.15],
+];
+// Interior dipoles (inside the mound — hidden until the cutaway fade).
+const INNER_DIPOLES: [number, number, number][] = [
+  [0.25, 0.15, 0.1], [-0.3, 0.2, -0.05], [0.05, 0.05, 0.3], [-0.15, 0.25, -0.25],
+];
+// Plate dipoles (inside the ceramic slab — almost no water in the plate).
+const PLATE_DIPOLES: [number, number, number][] = [
+  [-0.4, 0, 0.15], [0.05, 0, -0.12], [0.42, 0, 0.08],
+];
+
+const Steam: React.FC<{ t: number; level: number }> = ({ t, level }) => {
+  if (level <= 0.01) return null;
+  const items = [0, 1, 2, 3, 4, 5];
+  const xs = [-0.3, -0.15, 0, 0.15, 0.3, 0.05];
+  const zs = [0.1, 0.25, -0.05, 0.2, 0.05, -0.2];
+  return (
+    <>
+      {items.map((i) => {
+        const cycle = ((t * 0.55 + i * 0.31) % 1.4) / 1.4;
+        const y = 0.55 + cycle * 1.1;
+        // Loop-2 fix: the v1 sprites read as GREY BALLS (solid, dark, in a
+        // straight column). Smaller, fainter, self-lit white (emissive) so
+        // they read as steam wisps, with a sideways drift so the column
+        // breaks up.
+        const o = level * 0.35 * Math.sin(Math.PI * cycle);
+        if (o <= 0.01) return null;
+        const x = xs[i] + 0.12 * Math.sin(Math.PI * cycle + i * 1.3);
+        return (
+          <mesh key={i} position={[x, y, zs[i]]} castShadow={false}>
+            <sphereGeometry args={[0.055 + 0.035 * cycle, 12, 12]} />
+            <meshStandardMaterial
+              color="#FFFFFF"
+              roughness={1}
+              metalness={0}
+              transparent
+              opacity={o}
+              emissive="#FFFFFF"
+              emissiveIntensity={0.5}
+            />
+          </mesh>
+        );
+      })}
+    </>
+  );
+};
+
+// Wave rings sweeping from the oven across the food (and through the plate).
+// Loop-2 fix: the v1 rings were GIANT hoops (r up to 1.85) that wrapped the
+// whole oven and crossed the pills. Now capped at r 1.2, centred at food
+// level (y -0.8), so they wash over the plate instead of the whole frame.
+const WaveRings: React.FC<{ t: number; on: boolean }> = ({ t, on }) => {
+  if (!on) return null;
+  return (
+    <>
+      {[0, 1, 2].map((i) => {
+        const cycle = (((t - 5.2 + i * 0.45) % 1.35) + 1.35) % 1.35 / 1.35;
+        const z = 1.6 + cycle * 1.6;
+        const r = 0.3 + cycle * 0.9;
+        const o = 0.5 * (1 - cycle);
+        return (
+          <mesh key={i} position={[0, -0.8, z]} castShadow={false}>
+            <torusGeometry args={[r, 0.035, 10, 48]} />
+            <meshStandardMaterial
+              color={C.waveAmber}
+              roughness={0.3}
+              metalness={0}
+              transparent
+              opacity={o}
+              emissive={C.waveAmber}
+              emissiveIntensity={0.5 * (1 - cycle)}
+            />
+          </mesh>
+        );
+      })}
+    </>
+  );
+};
+
+const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
+  const frame = useCurrentFrame();
+  const t = frame / FPS;
+  const A = guard(tl.anchors);
+  const doorA = DOOR_OPEN * doorOpen01(A, t);
+  const [px, py, pz] = platePose(A, t);
+  const steam = steamLevel(A, t);
+  const phase = spinPhase(A, t);
+  const cut = cutaway(A, t);
+  const wavesOn = t >= A.waves_w && t <= A.plate_end;
+  const turntableRot = 0.3 * Math.min(t, A.door_w);
+
+  const marble = marbleTextures();
+  const backsplash = backsplashTexture();
+  const wallGradient = wallGradientTexture();
+
+  // Door mesh window: fine perforated-screen dots, like the real door
+  // (holes ~1-2 mm, much smaller than the 12.2 cm wavelength — the mesh
+  // keeps the waves in while you can still see through it).
+  const meshTex = useMemo(() => {
+    const cv = document.createElement("canvas");
+    // Loop #3: canvas 512x214 matches the mesh plane aspect (2.0457 x
+    // 0.8539) so the perforation dots stay round; the old 256x256 square
+    // texture would stretch 2.4x wide on the wider mesh.
+    cv.width = 512;
+    cv.height = 214;
+    const ctx = cv.getContext("2d")!;
+    ctx.fillStyle = "#0E0E10";
+    ctx.fillRect(0, 0, 512, 214);
+    ctx.fillStyle = "#4A4A4A";
+    for (let y = 4; y < 214; y += 8) {
+      for (let x = 4; x < 512; x += 8) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const tex = new CanvasTexture(cv);
+    return tex;
+  }, []);
+
+  // Control-panel display: small dark window with green digits ("11:00",
+  // like the reference). D3 fix loop #1 — the v1 display was a blank
+  // light-green slab with no digits.
+  const displayTex = useMemo(() => {
+    const cv = document.createElement("canvas");
+    cv.width = 256;
+    cv.height = 96;
+    const ctx = cv.getContext("2d")!;
+    ctx.fillStyle = "#050505";
+    ctx.fillRect(0, 0, 256, 96);
+    ctx.fillStyle = "#2BFF7A";
+    ctx.font = "bold 62px 'DejaVu Sans Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("11:00", 128, 52);
+    return new CanvasTexture(cv);
+  }, []);
+
+  // Brand text on the door face (G6 fix loop #3): the reference has
+  // "FARBERWARE" in small silver-grey letters centred below the mesh
+  // window. One canvas texture on a transparent plane, slight emissive
+  // lift so the letters read on the black glass.
+  const brandTex = useMemo(() => {
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 64;
+    const ctx = cv.getContext("2d")!;
+    ctx.clearRect(0, 0, 512, 64);
+    ctx.fillStyle = "#C9CED4";
+    ctx.font = "bold 44px 'DejaVu Sans', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    (ctx as unknown as { letterSpacing?: string }).letterSpacing = "10px";
+    ctx.fillText("FARBERWARE", 256, 34);
+    return new CanvasTexture(cv);
+  }, []);
+
+  // Control-panel button grid (F4 fix loop #2): the v1 grid was 12 large
+  // BLANK light-grey buttons in 4 rows + saturated bright STOP/START at
+  // ~35% of panel width. The reference has ~20 small LABELLED dark
+  // buttons in 7 rows + small muted STOP/START at ~21% of panel width.
+  // Loop #3: canvas 270x660 re-fit to the narrowed grid plane
+  // (0.54x1.32 on the 15%-wide panel) — same 21 labelled buttons in 7
+  // rows (4 function rows + 3 number rows) + STOP / 0 / START row.
+  // Button 72x50 px = 0.10 world tall (~25 px in the front still).
+  const buttonGridTex = useMemo(() => {
+    const cv = document.createElement("canvas");
+    cv.width = 270;
+    cv.height = 660;
+    const ctx = cv.getContext("2d")!;
+    ctx.clearRect(0, 0, 270, 660);
+    // D2 fix (fix loop #4): the v3 labels OVERFLOWED their buttons (fresh-eye
+    // judge measurement) — single-line 9-char labels ("Time Cook", "Door Open")
+    // at 13px bold are ~70px wide in a 72px button. Now: 11px font, wider
+    // buttons (78px), tighter gaps, and any label longer than 7 chars splits
+    // to two lines, so every label sits fully inside its button.
+    const bw = 78;
+    const bh = 50;
+    const gapX = 6;
+    const x0 = 8;
+    const drawBtn = (x: number, y: number, label: string, fill: string) => {
+      const r = 6;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + bw, y, x + bw, y + bh, r);
+      ctx.arcTo(x + bw, y + bh, x, y + bh, r);
+      ctx.arcTo(x, y + bh, x, y, r);
+      ctx.arcTo(x, y, x + bw, y, r);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = "#5A616B";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "bold 11px 'DejaVu Sans', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const splitLabel = (s: string): string[] => {
+        const bySpace = s.split(" ");
+        if (bySpace.length > 1) return bySpace;
+        if (s.includes("/")) {
+          const p = s.split("/");
+          return [p[0] + "/", p[1]];
+        }
+        return [s];
+      };
+      const lines = label.length > 7 ? splitLabel(label) : [label];
+      if (lines.length > 1) {
+        ctx.fillText(lines[0], x + bw / 2, y + bh / 2 - 9);
+        ctx.fillText(lines.slice(1).join(" "), x + bw / 2, y + bh / 2 + 9);
+      } else {
+        ctx.fillText(label, x + bw / 2, y + bh / 2 + 1);
+      }
+    };
+    const rows: string[][] = [
+      ["Time Cook", "Time Defrost", "Weight Defrost"],
+      ["Power", "Door Open", "Timer/Clock"],
+      ["Popcorn", "Potato", "Pizza"],
+      ["Frozen Veg", "Beverage", "Dinner Plate"],
+      ["1", "2", "3"],
+      ["4", "5", "6"],
+      ["7", "8", "9"],
+    ];
+    const rowY = [16, 96, 176, 256, 340, 420, 500];
+    rows.forEach((row, ri) => {
+      row.forEach((label, ci) => {
+        drawBtn(x0 + ci * (bw + gapX), rowY[ri], label, "#2E3237");
+      });
+    });
+    ctx.fillStyle = "#9AA3AD";
+    ctx.font = "bold 11px 'DejaVu Sans', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("EXPRESS COOK", 135, 325);
+    drawBtn(x0, 580, "STOP", "#7B2D26");
+    drawBtn(x0 + (bw + gapX), 580, "0", "#2E3237");
+    drawBtn(x0 + 2 * (bw + gapX), 580, "START", "#1F6B43");
+    return new CanvasTexture(cv);
+  }, []);
+
+  return (
+    <>
+      <fog attach="fog" args={["#12291F", 14, 26]} />
+      <ambientLight intensity={0.55} />
+      <directionalLight
+        position={[4.5, 7, 5]}
+        intensity={1.9}
+        castShadow
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-bias={-0.0002}
+        shadow-normalBias={0.02}
+        shadow-camera-left={-5}
+        shadow-camera-right={5}
+        shadow-camera-top={5}
+        shadow-camera-bottom={-5}
+      />
+      <directionalLight position={[-5, 3, -4]} intensity={0.6} color="#7FB2FF" />
+      <directionalLight position={[-2, 1, 6]} intensity={0.5} color="#FFE8C0" />
+      <pointLight position={[0, 2.5, 2.5]} intensity={0.7} color="#7CC4FF" distance={12} />
+      {/* Warm interior light: the cavity (and the food through the mesh) must
+          never read as a black hole. Loop-4: 1.5 -> 2.0 — with the door face
+          now a real opening (strips around the mesh, not a solid box) the
+          light has to carry the turntable + food through the mesh, like the
+          reference interior photo (grey lit cavity, plate clearly visible). */}
+      <pointLight position={[CAVITY_X, 0.6, 0.3]} intensity={2.0} color="#FFE8C0" distance={5} />
+
+      {/* Kitchen context (Bos rule 5 Dec 10:38 — educational content must
+          NEVER sit on a plain black/dark void; every frame needs real
+          context). Countertop: light marble slab (procedural map +
+          roughnessMap + bumpMap, top face via attach="material-2") matching
+          the reference interior photo's white marble counter. Backsplash:
+          sage-green subway tiles on a vertical gradient (darker toward the
+          top, fading into the #12291F palette) — the wall fills the whole
+          top region of the frame so no part of any frame is empty void.
+          ContactShadows grounds the oven with a real contact shadow. */}
+      <mesh position={[0, 3.5, -5]} receiveShadow={false}>
+        <planeGeometry args={[30, 12]} />
+        <meshStandardMaterial map={backsplash} roughness={0.9} metalness={0} />
+      </mesh>
+      {/* Smooth vertical gradient over the wall (dark #12291F at the top,
+          fading to transparent): a single non-repeating overlay, so the
+          top of the frame fades into the palette without the banding a
+          gradient baked into the tiled texture caused. */}
+      <mesh position={[0, 3.5, -4.98]}>
+        <planeGeometry args={[30, 12]} />
+        <meshBasicMaterial map={wallGradient} transparent depthWrite={false} />
+      </mesh>
+      <mesh position={[0, -1.71, 1]} receiveShadow>
+        <boxGeometry args={[20, 0.5, 18]} />
+        <meshStandardMaterial attach="material-0" color="#8A877E" roughness={0.85} metalness={0} />
+        <meshStandardMaterial attach="material-1" color="#8A877E" roughness={0.85} metalness={0} />
+        <meshStandardMaterial
+          attach="material-2"
+          map={marble.map}
+          roughnessMap={marble.roughnessMap}
+          roughness={1}
+          bumpMap={marble.map}
+          bumpScale={0.015}
+          metalness={0}
+          envMapIntensity={0.4}
+        />
+        <meshStandardMaterial attach="material-3" color="#6E6B63" roughness={0.9} metalness={0} />
+        <meshStandardMaterial attach="material-4" color="#8A877E" roughness={0.85} metalness={0} />
+        <meshStandardMaterial attach="material-5" color="#8A877E" roughness={0.85} metalness={0} />
+      </mesh>
+      <ContactShadows
+        position={[0, -1.458, 0.3]}
+        opacity={0.75}
+        scale={9}
+        blur={2}
+        far={2.5}
+        resolution={1024}
+        color="#000000"
+      />
+
+      {/* Oven body — PANELS, not a solid box (the door opens onto a real
+          cavity). Enamel white, roughness 0.4 so it never blows out.
+          W 4.1 x H 2.265 (W:H 1.81, D4 fix loop #1). */}
+      <mesh position={[0, 1.0075, 0]} castShadow receiveShadow>
+        <boxGeometry args={[4.1, 0.15, 2.7]} />
+        <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+      </mesh>
+      <mesh position={[0, -1.1075, 0]} castShadow receiveShadow>
+        <boxGeometry args={[4.1, 0.15, 2.7]} />
+        <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+      </mesh>
+      <mesh position={[-1.975, -0.05, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.15, 1.965, 2.7]} />
+        <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+      </mesh>
+      <mesh position={[1.975, -0.05, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.15, 1.965, 2.7]} />
+        <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+      </mesh>
+      <mesh position={[0, -0.05, -1.275]} castShadow receiveShadow>
+        <boxGeometry args={[3.8, 1.965, 0.15]} />
+        <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+      </mesh>
+      {/* Divider between the cavity and the control-panel bay. */}
+      <mesh position={[0.96, -0.05, 0]} castShadow>
+        <boxGeometry args={[0.12, 1.965, 2.7]} />
+        <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+      </mesh>
+
+      {/* Cavity liner (dark, faces inward). F5 fix loop #2: every liner
+          plane was COPLANAR with a body-panel face (floor y=-1.0325 ==
+          bottom-panel top, ceiling == top-panel bottom, walls == side
+          panel / divider faces) — the z-fighting read as a jagged black
+          zigzag on the cavity floor in still-f84/f418. Each plane is now
+          offset 0.005 inward so no two faces share a plane. */}
+      <mesh position={[-0.5, -1.0275, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[2.8, 2.55]} />
+        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+      </mesh>
+      <mesh position={[-0.5, 0.9275, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[2.8, 2.55]} />
+        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+      </mesh>
+      <mesh position={[-0.5, -0.05, -1.19]}>
+        <planeGeometry args={[2.8, 1.965]} />
+        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+      </mesh>
+      <mesh position={[-1.895, -0.05, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[2.55, 1.965]} />
+        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+      </mesh>
+      <mesh position={[0.895, -0.05, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <planeGeometry args={[2.55, 1.965]} />
+        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+      </mesh>
+
+      {/* Glass turntable inside the cavity (visible when the door opens and
+          the plate is out). Rotates only while the door is closed at the
+          start (the "heating" beat). */}
+      <mesh position={[CAVITY_X, -1.0025, CAVITY_Z]} rotation={[0, turntableRot, 0]} castShadow={false}>
+        <cylinderGeometry args={[1.0, 1.0, 0.05, 48]} />
+        <meshStandardMaterial color={C.turntable} roughness={0.1} metalness={0} transparent opacity={0.45} />
+      </mesh>
+
+      {/* Ventilation slots: BOTH sides (D5 fix loop #1 — the v1 right side
+          was plain grey in the side still).
+          D1 fix (fix loop #4): the TOP vents are DELETED — their boxes
+          (y 1.1, top 1.12) protruded 0.0375 above the roofline (roof top
+          1.0825) and read as a black bar sticking up from the roof in the
+          hook frame. The reference microwave has a plain white roof; the
+          side vents stay. */}
+      {[-0.7, -0.4, -0.1, 0.2, 0.5].map((y) => (
+        <mesh key={y} position={[-2.07, y, 0]}>
+          <boxGeometry args={[0.04, 0.07, 1.6]} />
+          <meshStandardMaterial color={C.steelDark} roughness={0.6} metalness={0.2} />
+        </mesh>
+      ))}
+      {[-0.7, -0.4, -0.1, 0.2, 0.5].map((y) => (
+        <mesh key={`r${y}`} position={[2.07, y, 0]}>
+          <boxGeometry args={[0.04, 0.07, 1.6]} />
+          <meshStandardMaterial color={C.steelDark} roughness={0.6} metalness={0.2} />
+        </mesh>
+      ))}
+
+      {/* Feet */}
+      {[-1.75, 1.75].map((x) =>
+        [-1.0, 1.0].map((z) => (
+          <mesh key={`${x}${z}`} position={[x, -1.38, z]}>
+            <cylinderGeometry args={[0.12, 0.12, 0.16, 16]} />
+            <meshStandardMaterial color={C.steelDark} roughness={0.6} metalness={0.2} />
+          </mesh>
+        )),
+      )}
+
+      {/* Control panel (right strip): black panel + SMALL dark display with
+          green digits + labelled button grid + muted STOP/START.
+          Loop #3 (coordinator pixel measurement): the panel is 15.1% of
+          body width (0.619 wide, x 1.3407..1.9598) and 72.8% of body
+          height (1.649 tall, y -0.7816..0.8673). Loop #2 had it 27.8%
+          wide — the whole front-face defect. Display 0.55x0.21 (D4 fix
+          loop #4: 0.55/0.6191 = 88.8% of panel width, matching the
+          reference ~89%; was 0.44 = 71%), grid 0.54x1.32 (same 21 labelled
+          buttons, canvas re-fit — see buttonGridTex).
+          D5 fix (fix loop #4): the v3 panel top edge sat at y 0.8673 with a
+          bare strip of panelBlack between the display top and the panel top
+          — the strip + the panel-box top face lit GREY under the key light
+          and read as a grey wedge floating above the panel (pixel-measured
+          in still-f0: grey 109-155 at y 678-693, above the black front).
+          The panel box now extends up to y 0.94 (top edge tucked into the
+          white top band), the display moved up to cover the strip, and the
+          panel material is metalness 0 / roughness 0.55 so any remaining
+          bare black stays black. */}
+      <mesh position={[1.6503, 0.0792, 1.36]} castShadow>
+        <boxGeometry args={[0.6191, 1.7216, 0.06]} />
+        <meshStandardMaterial color={C.panelBlack} roughness={0.55} metalness={0} />
+      </mesh>
+      {/* White base cover under the shortened panel: with the panel ending
+          at y=-0.7816 the bay below it was open — the front still showed
+          the dark bay interior under the panel. The reference is white
+          enamel all the way down there (same white base band as under the
+          door). Front flush with the black panel. */}
+      <mesh position={[1.6503, -0.9821, 1.36]} castShadow>
+        <boxGeometry args={[0.6191, 0.4009, 0.06]} />
+        <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+      </mesh>
+      {/* Thin white seam backing between the door face and the panel
+          (G3 loop #3): the 1.1% seam (x 1.2956..1.3407) would otherwise
+          show the dark panel-bay interior. This enamel strip sits just
+          behind the front plane (front z 1.345) so the gap reads as the
+          thin white seam in the reference; it also frames the cavity
+          opening in white when the door is open. The divider box at
+          x 0.96 and the cavity liner are NOT moved (cavity untouched). */}
+      <mesh position={[1.18, -0.05, 1.315]} castShadow>
+        <boxGeometry args={[0.33, 1.98, 0.06]} />
+        <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+      </mesh>
+      <mesh position={[1.6503, 0.79, 1.41]}>
+        <planeGeometry args={[0.55, 0.21]} />
+        <meshStandardMaterial
+          map={displayTex}
+          roughness={0.3}
+          metalness={0}
+          emissive="#FFFFFF"
+          emissiveMap={displayTex}
+          emissiveIntensity={0.6}
+        />
+      </mesh>
+      <mesh position={[1.6503, -0.08, 1.4]}>
+        <planeGeometry args={[0.54, 1.32]} />
+        <meshStandardMaterial map={buttonGridTex} roughness={0.4} metalness={0.1} transparent />
+      </mesh>
+      {/* D3 fix (fix loop #4): the white push-tab is DELETED — at
+          (1.4107, -0.8) it overlapped the STOP button's left edge (its top
+          -0.65 cut into the STOP row at -0.58..-0.68) and read as a white
+          tab covering STOP in every still. The reference has no such tab
+          on the panel face (its door release sits below the panel, flush
+          with the white base band); STOP must be fully legible. */}
+
+      {/* The door: BLACK glass face + inset perforated mesh window.
+          Loop #3 (coordinator pixel measurement — loop #2 targeted the
+          model's own values, not the reference): the face is 3.2472 wide
+          (79.2% of body width, x -1.9516..1.2956) x 1.7078 tall (75.4% of
+          body height, y -0.8473..0.8605); top band 0.222 (9.8%), bottom
+          base 0.3352 (14.8%). The mesh is 2.0457 wide (63.0% of face
+          width) x 0.8539 tall (50.0% of face height), centred in the face.
+          Brand FARBERWARE sits below the mesh (G6). NO long handle (D2)
+          — the real oven opens with the push-tab above. Hinge on the
+          LEFT edge; rotates open ~80 deg. */}
+      <group position={HINGE} rotation={[0, doorA, 0]}>
+        {/* rails (white frame around the black door face) */}
+        <mesh position={[0.0492, 0, 0.06]} castShadow>
+          <boxGeometry args={[0.0984, 2.265, 0.12]} />
+          <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+        </mesh>
+        <mesh position={[3.3682, 0, 0.06]} castShadow>
+          <boxGeometry args={[0.0451, 2.265, 0.12]} />
+          <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+        </mesh>
+        <mesh position={[1.722, 1.0215, 0.06]} castShadow>
+          <boxGeometry args={[3.2472, 0.222, 0.12]} />
+          <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+        </mesh>
+        <mesh position={[1.722, -0.9649, 0.06]} castShadow>
+          <boxGeometry args={[3.2472, 0.3352, 0.12]} />
+          <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+        </mesh>
+        {/* black door face — built as 4 STRIPS around the mesh opening
+            (fix loop #4, realism): the v3 face was a SOLID box behind the
+            mesh plane, so the window could never show the cavity — it read
+            as a black hole. Now the mesh opening (local x 0.699..2.745,
+            y -0.370..0.484) is a real hole: through it you see the lit
+            cavity, the turntable and the food, like the reference interior
+            photo (grey lit window, plate visible through the mesh). */}
+        <mesh position={[0.3987, 0.0566, 0.1]} castShadow>
+          <boxGeometry args={[0.6006, 1.7078, 0.04]} />
+          <meshStandardMaterial color={C.doorGlass} roughness={0.35} metalness={0.1} envMapIntensity={0.5} />
+        </mesh>
+        <mesh position={[3.0457, 0.0566, 0.1]} castShadow>
+          <boxGeometry args={[0.6014, 1.7078, 0.04]} />
+          <meshStandardMaterial color={C.doorGlass} roughness={0.35} metalness={0.1} envMapIntensity={0.5} />
+        </mesh>
+        <mesh position={[1.722, 0.6973, 0.1]} castShadow>
+          <boxGeometry args={[2.046, 0.4265, 0.04]} />
+          <meshStandardMaterial color={C.doorGlass} roughness={0.35} metalness={0.1} envMapIntensity={0.5} />
+        </mesh>
+        <mesh position={[1.722, -0.5837, 0.1]} castShadow>
+          <boxGeometry args={[2.046, 0.4273, 0.04]} />
+          <meshStandardMaterial color={C.doorGlass} roughness={0.35} metalness={0.1} envMapIntensity={0.5} />
+        </mesh>
+        {/* perforated mesh window inset in the black face — opacity 0.75 ->
+            0.6 (fix loop #4) so the lit cavity behind reads through it.
+            The plane is 2.09x0.90, slightly LARGER than the opening
+            (2.046x0.854): the strips' inner edge faces caught the key light
+            and read as thin light vertical seams at the window edges — the
+            overlap covers them. */}
+        <mesh position={[1.722, 0.0566, 0.16]}>
+          <planeGeometry args={[2.09, 0.9]} />
+          <meshStandardMaterial map={meshTex} roughness={0.4} metalness={0.1} transparent opacity={0.6} />
+        </mesh>
+        {/* brand text below the mesh, like the reference (G6) */}
+        <mesh position={[1.722, -0.54, 0.13]}>
+          <planeGeometry args={[0.56, 0.07]} />
+          <meshStandardMaterial
+            map={brandTex}
+            roughness={0.4}
+            metalness={0.1}
+            transparent
+            emissive="#FFFFFF"
+            emissiveMap={brandTex}
+            emissiveIntensity={0.35}
+          />
+        </mesh>
+      </group>
+
+      {/* Plate + food + molecules + steam (one group, slides in/out). */}
+      <group position={[px, py, pz]}>
+        {/* ceramic plate: white disc + rim. X-ray fade during the plate beat
+            so the (almost absent) water inside it becomes visible. */}
+        <mesh castShadow receiveShadow>
+          <cylinderGeometry args={[PLATE_R, PLATE_R, 0.1, 48]} />
+          <meshStandardMaterial
+            color={C.plateWhite}
+            roughness={0.3}
+            metalness={0}
+            transparent
+            opacity={1 - 0.55 * cut}
+          />
+        </mesh>
+        <mesh position={[0, 0.05, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.82, 0.045, 12, 48]} />
+          <meshStandardMaterial
+            color={C.plateWhite}
+            roughness={0.3}
+            metalness={0}
+            transparent
+            opacity={1 - 0.55 * cut}
+          />
+        </mesh>
+        {/* food mound: warm orange-brown, fades during the plate beat so the
+            interior molecules show (same cutaway pattern as P19's hull). */}
+        <mesh position={[0, 0.1, 0]} scale={[1, 0.55, 1]} castShadow>
+          <sphereGeometry args={[0.65, 32, 24]} />
+          <meshStandardMaterial
+            color={C.foodOrange}
+            roughness={0.9}
+            metalness={0}
+            transparent
+            opacity={1 - 0.65 * cut}
+          />
+        </mesh>
+        {/* three small lumps on the mound so it reads as food, not a ball */}
+        {[[0.3, 0.32, 0.15], [-0.28, 0.3, 0.2], [0.05, 0.36, -0.25]].map(([x, y, z], i) => (
+          <mesh key={i} position={[x, y, z]} castShadow={false}>
+            <sphereGeometry args={[0.22, 16, 16]} />
+            <meshStandardMaterial
+              color={C.foodDark}
+              roughness={0.9}
+              metalness={0}
+              transparent
+              opacity={1 - 0.65 * cut}
+            />
+          </mesh>
+        ))}
+        {/* surface dipoles: spin fast when the waves hit */}
+        {SURFACE_DIPOLES.map(([theta, phi], i) => {
+          const r = 0.68;
+          const x = r * Math.sin(theta) * Math.sin(phi);
+          const y = 0.1 + r * Math.cos(theta);
+          const z = r * Math.sin(theta) * Math.cos(phi);
+          return (
+            <Dipole
+              key={i}
+              pos={[x, y, z]}
+              spin={phase + i * 0.7}
+              axis={i % 2 === 0 ? "y" : "x"}
+            />
+          );
+        })}
+        {/* interior dipoles: hidden until the cutaway fade */}
+        {INNER_DIPOLES.map(([x, y, z], i) => (
+          <Dipole key={i} pos={[x, 0.1 + y, z]} spin={phase * 0.5 + i} axis="y" opacity={cut} />
+        ))}
+        {/* plate dipoles: dim, NEVER spin — the plate has almost no water.
+            Loop-2: opacity 0.75 -> 0.95, the v1 dots were too faint to spot
+            in the x-ray still. */}
+        {PLATE_DIPOLES.map(([x, y, z], i) => (
+          <Dipole key={i} pos={[x, y, z]} spin={0.4 * i} axis="y" dim opacity={0.95 * cut} />
+        ))}
+        <Steam t={t} level={steam} />
+      </group>
+
+      <WaveRings t={t} on={wavesOn} />
+
+      <CameraRig t={t} cam={cam} />
+    </>
+  );
+};
+
+const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
+  const frame = useCurrentFrame();
+  const t = frame / FPS;
+  const A = guard(tl.anchors);
+  // On-screen text layers (HTML overlay, NOT in the 3D canvas).
+  // Every layer is a {t0, t1} segment so check_anchors_layers.py validates it.
+  // All text inside x=150-930, y<=1350 (20:9 crop rule).
+  // NOTE (deviation from package §3, measured): the big number sits at
+  // y=200, NOT y=560 — at y=560 it overlapped the oven door in the waves
+  // beat (frame-check §7.6); the top band is free once the hook labels end
+  // (plate_lift 4.96 < big_w 8.34). Font 72 (not 96) so the 14-char string
+  // stays inside x=150-930.
+  const LAYERS: { t0: number; t1: number; id: string }[] = [
+    { t0: A.hook_start, t1: A.plate_lift, id: "labels-food-plate" },
+    { t0: A.waves_w, t1: A.number_end, id: "pills-waves" },
+    { t0: A.big_w, t1: A.number_end, id: "big-number" },
+    { t0: A.plate_w, t1: A.trans_end, id: "pill-plate" },
+    { t0: A.cta_w, t1: A.end_last, id: "pill-cta" },
+  ];
+  const op = (id: string): number => {
+    const L = LAYERS.find((l) => l.id === id);
+    if (!L) throw new Error(`layer ${id} missing`);
+    return win(t, L.t0, L.t1);
+  };
+  const pill: React.CSSProperties = {
+    position: "absolute",
+    left: "50%",
+    transform: "translateX(-50%)",
+    backgroundColor: C.pillWhite,
+    color: C.ink,
+    fontFamily: "Arial, Helvetica, 'DejaVu Sans', sans-serif",
+    fontWeight: 800,
+    borderRadius: 44,
+    padding: "14px 30px",
+    whiteSpace: "nowrap",
+    boxShadow: "0 4px 18px rgba(0,0,0,0.35)",
+  };
+  const tag: React.CSSProperties = {
+    position: "absolute",
+    top: 170,
+    fontFamily: "Arial, Helvetica, 'DejaVu Sans', sans-serif",
+    fontWeight: 800,
+    fontSize: 40,
+    color: "#FFFFFF",
+    textShadow: "0 2px 10px rgba(0,0,0,0.8), 0 0 2px #000",
+    whiteSpace: "nowrap",
+  };
+  return (
+    <>
+      <div style={{ ...tag, left: 150, opacity: op("labels-food-plate") }}>MAKANAN PANAS</div>
+      <div style={{ ...tag, left: 550, opacity: op("labels-food-plate") }}>PIRING DINGIN</div>
+
+      <div style={{ ...pill, top: 300, fontSize: 42, opacity: op("pills-waves") }}>
+        2,45 GHz
+      </div>
+      <div style={{ ...pill, top: 420, fontSize: 42, opacity: op("pills-waves") }}>
+        12,2 cm
+      </div>
+      <div
+        style={{
+          position: "absolute", left: "50%", top: 200, transform: "translateX(-50%)",
+          fontFamily: "Arial, Helvetica, 'DejaVu Sans', sans-serif",
+          fontWeight: 800, fontSize: 72, color: C.amber,
+          textShadow: "0 3px 14px rgba(0,0,0,0.8)",
+          opacity: op("big-number"),
+          whiteSpace: "nowrap",
+        }}
+      >
+        2,45×10⁹/detik
+      </div>
+
+      <div style={{ ...pill, top: 300, fontSize: 42, opacity: op("pill-plate") }}>
+        PIRING HAMPIR TANPA AIR
+      </div>
+
+      <div style={{ ...pill, top: 300, fontSize: 44, opacity: op("pill-cta") }}>
+        PANAS atau DINGIN?
+      </div>
+    </>
+  );
+};
+
+export const P21: React.FC<P21Props> = ({ tl, cam }) => {
+  const { width, height } = useVideoConfig();
+  return (
+    <AbsoluteFill style={{ backgroundColor: C.bg }}>
+      <ThreeCanvas
+        width={width}
+        height={height}
+        shadows="soft"
+        dpr={1}
+        gl={{ antialias: true }}
+        camera={{ fov: 40, near: 0.1, far: 60, position: [0, 1.0, 12.4] }}
+        style={{ backgroundColor: C.bg }}
+        onCreated={setupEnv}
+      >
+        <Scene tl={tl} cam={cam} />
+      </ThreeCanvas>
+      {/* photographic vignette (CSS gradient, not an image) — same as the
+          realism sample; adds depth without touching the scene palette */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "radial-gradient(ellipse at 50% 42%, transparent 55%, rgba(0,0,0,0.25) 100%)",
+          pointerEvents: "none",
+        }}
+      />
+      <Labels tl={tl} />
+    </AbsoluteFill>
+  );
+};
