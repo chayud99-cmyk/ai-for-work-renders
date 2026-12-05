@@ -53,7 +53,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 // the centre sits lower). The JS waveHeight must match the shader exactly
 // (foam rides it).
 const WAVE_AMP = 0.02;
-const DISH_DEPTH = 0.02;
+const DISH_DEPTH = 0.06; // v3: 0.02 -> 0.06 (deeper concavity vs the hole read)
 function waveHeight(wx: number, wz: number, t: number): number {
   const x = wx;
   const y = -wz;
@@ -299,25 +299,27 @@ const transmissionBubbleMaterial = new THREE.MeshPhysicalMaterial({
 });
 
 // ------------------------------------------------- living-surface materials --
-// v2: envMapIntensity 1.1 -> 1.6 (the travelling specular must read ON the
-// surface), dish concavity in the vertex shader, third ripple component.
-// Normals: wave derivatives + dish derivative (dh/dr = 0.04*r/R^2, surface
-// rises toward the rim) — both in objectNormal, so the glints travel.
-// ROUND 3 (stills v2 read): envMapIntensity 1.15 STILL leaves a uniform pale
-// mirror — at this grazing angle (~13 deg) fresnel reflection dominates ANY
-// roughness, and the env is bright cream, so the disc reads as a white
-// plastic film. Fix: cut the env reflection hard (1.15 -> 0.45) + roughness
-// 0.12 -> 0.22, so the surface is mostly its own amber + the directional
-// lights' moving glints. The dish concavity then shows as a real brightness
-// gradient (near = amber, far = brighter), not a uniform film. LAST round.
-function makeLivingSurfaceMaterial(uTime: { value: number }): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({
-    color: "#7a4510",
+// v3 ROUND 3 (LAST round — stills r2 read): r2 improved the numbers (palest
+// strip B +62 -> +36) but the disc STILL reads as a pale hole at 360 px.
+// And the r2 specular cut never applied: tsc proved `specularIntensity`
+// does not exist on MeshStandardMaterial in three 0.187 (the CLI rendered
+// anyway — the unknown prop was silently ignored). Round 3 uses the right
+// tool: MeshPhysicalMaterial, which HAS specularIntensity + specularColor.
+// specularIntensity 0.25 cuts the mirror to a quarter; specularColor is
+// tinted amber (#d8a050) so whatever specular remains is amber, not white
+// cream. Everything else stays at r2 values (color #6b3a0d, roughness 0.4,
+// opacity 0.9, env 0, dish 0.06). If THIS still reads as a hole, the disc
+// approach is dead — stop and report (bowl / transmission volume next).
+function makeLivingSurfaceMaterial(uTime: { value: number }): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: "#6b3a0d",
     transparent: true,
-    opacity: 0.8,
-    roughness: 0.22,
+    opacity: 0.9,
+    roughness: 0.4,
     metalness: 0,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0,
+    specularIntensity: 0.25,
+    specularColor: "#d8a050",
     depthWrite: false,
   });
   mat.onBeforeCompile = (shader) => {
@@ -344,8 +346,8 @@ function makeLivingSurfaceMaterial(uTime: { value: number }): THREE.MeshStandard
            float t = uTime;
            float dhdx = ${WAVE_AMP.toFixed(3)} * (4.0 * cos(p.x * 4.0 + t * 1.9) * sin(p.y * 3.0 + t * 1.3) + 0.6 * 7.0 * cos(p.x * 7.0 - t * 2.6 + p.y * 5.0) + 0.35 * 11.0 * cos(p.x * 11.0 + t * 3.4 + p.y * 9.0));
            float dhdy = ${WAVE_AMP.toFixed(3)} * (3.0 * sin(p.x * 4.0 + t * 1.9) * cos(p.y * 3.0 + t * 1.3) + 0.6 * 5.0 * cos(p.x * 7.0 - t * 2.6 + p.y * 5.0) + 0.35 * 9.0 * cos(p.x * 11.0 + t * 3.4 + p.y * 9.0));
-           dhdx += 0.04 * p.x / ${(LIQ_R * LIQ_R).toFixed(4)};
-           dhdy += 0.04 * p.y / ${(LIQ_R * LIQ_R).toFixed(4)};
+           dhdx += ${(2 * DISH_DEPTH).toFixed(2)} * p.x / ${(LIQ_R * LIQ_R).toFixed(4)};
+           dhdy += ${(2 * DISH_DEPTH).toFixed(2)} * p.y / ${(LIQ_R * LIQ_R).toFixed(4)};
            objectNormal = normalize(vec3(-dhdx, -dhdy, 1.0));
          }`,
       )
