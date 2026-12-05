@@ -47,8 +47,10 @@ function drawWood(
   const rnd = mulberry32(1234);
   const planks = 4;
   const ph = h / planks;
+  // v3: deeper walnut base (was #6b3f20) — the glass base must read
+  // against the wood, not melt into it (Bos 5 Dec 14:36).
   if (mode === "color") {
-    ctx.fillStyle = "#6b3f20";
+    ctx.fillStyle = "#57300f";
     ctx.fillRect(0, 0, w, h);
   } else {
     ctx.fillStyle = "#8f8f8f"; // ~0.56 roughness base
