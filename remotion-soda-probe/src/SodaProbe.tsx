@@ -46,15 +46,23 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 // the waves (displacing vertices alone leaves flat normals and the surface
 // still reads as a photograph). The same formula lives in JS (waveHeight)
 // so the foam rides the waves instead of floating above the troughs.
-// Local coords: the disc is a PlaneGeometry rotated -PI/2 about X, so local
-// x = world x, local y = -world z. waveHeight(wx, wz, t) maps accordingly.
-const WAVE_AMP = 0.016;
+// v2 (Bos 5 Dec 16:52 — circled area: surface + meniscus + rim "masih
+// belum realistis"): WAVE_AMP 0.016 -> 0.02 + a third high-frequency ripple
+// so the specular breaks into travelling glints ON the surface, + a dish
+// concavity (real liquid in a glass is concave: the rim climbs the wall,
+// the centre sits lower). The JS waveHeight must match the shader exactly
+// (foam rides it).
+const WAVE_AMP = 0.02;
+const DISH_DEPTH = 0.02;
 function waveHeight(wx: number, wz: number, t: number): number {
   const x = wx;
   const y = -wz;
   const w1 = Math.sin(x * 4.0 + t * 1.9) * Math.sin(y * 3.0 + t * 1.3);
   const w2 = 0.6 * Math.sin(x * 7.0 - t * 2.6 + y * 5.0);
-  return WAVE_AMP * (w1 + w2);
+  const w3 = 0.35 * Math.sin(x * 11.0 + t * 3.4 + y * 9.0);
+  const r2 = x * x + y * y;
+  const dish = -DISH_DEPTH * (1 - r2 / (LIQ_R * LIQ_R));
+  return WAVE_AMP * (w1 + w2 + w3) + dish;
 }
 
 // Deterministic PRNG (same mulberry32 as the sample).
@@ -291,21 +299,25 @@ const transmissionBubbleMaterial = new THREE.MeshPhysicalMaterial({
 });
 
 // ------------------------------------------------- living-surface materials --
-// meshStandardMaterial + onBeforeCompile vertex-wave injection. The
-// displacement is along local +Z (the disc normal); after the -PI/2
-// X-rotation that is world +Y. Normals are recomputed analytically from the
-// wave derivatives and objectNormal is overridden after <beginnormal_vertex>
-// — without this the specular stays frozen and the waves read as a wobbling
-// silhouette only. uTime is a shared {value} ref, updated every frame by
-// the Scene (Remotion re-renders the component per frame).
+// v2: envMapIntensity 1.1 -> 1.6 (the travelling specular must read ON the
+// surface), dish concavity in the vertex shader, third ripple component.
+// Normals: wave derivatives + dish derivative (dh/dr = 0.04*r/R^2, surface
+// rises toward the rim) — both in objectNormal, so the glints travel.
+// ROUND 3 (stills v2 read): envMapIntensity 1.15 STILL leaves a uniform pale
+// mirror — at this grazing angle (~13 deg) fresnel reflection dominates ANY
+// roughness, and the env is bright cream, so the disc reads as a white
+// plastic film. Fix: cut the env reflection hard (1.15 -> 0.45) + roughness
+// 0.12 -> 0.22, so the surface is mostly its own amber + the directional
+// lights' moving glints. The dish concavity then shows as a real brightness
+// gradient (near = amber, far = brighter), not a uniform film. LAST round.
 function makeLivingSurfaceMaterial(uTime: { value: number }): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
-    color: "#8a4d12",
+    color: "#7a4510",
     transparent: true,
-    opacity: 0.7,
-    roughness: 0.05,
+    opacity: 0.8,
+    roughness: 0.22,
     metalness: 0,
-    envMapIntensity: 1.1,
+    envMapIntensity: 0.45,
     depthWrite: false,
   });
   mat.onBeforeCompile = (shader) => {
@@ -317,7 +329,11 @@ function makeLivingSurfaceMaterial(uTime: { value: number }): THREE.MeshStandard
          float waveH(vec2 p, float t) {
            float w1 = sin(p.x * 4.0 + t * 1.9) * sin(p.y * 3.0 + t * 1.3);
            float w2 = 0.6 * sin(p.x * 7.0 - t * 2.6 + p.y * 5.0);
-           return ${WAVE_AMP.toFixed(3)} * (w1 + w2);
+           float w3 = 0.35 * sin(p.x * 11.0 + t * 3.4 + p.y * 9.0);
+           return ${WAVE_AMP.toFixed(3)} * (w1 + w2 + w3);
+         }
+         float dishH(vec2 p) {
+           return -${DISH_DEPTH.toFixed(3)} * (1.0 - dot(p, p) / ${(LIQ_R * LIQ_R).toFixed(4)});
          }`,
       )
       .replace(
@@ -326,8 +342,10 @@ function makeLivingSurfaceMaterial(uTime: { value: number }): THREE.MeshStandard
          {
            vec2 p = position.xy;
            float t = uTime;
-           float dhdx = ${WAVE_AMP.toFixed(3)} * (4.0 * cos(p.x * 4.0 + t * 1.9) * sin(p.y * 3.0 + t * 1.3) + 0.6 * 7.0 * cos(p.x * 7.0 - t * 2.6 + p.y * 5.0));
-           float dhdy = ${WAVE_AMP.toFixed(3)} * (3.0 * sin(p.x * 4.0 + t * 1.9) * cos(p.y * 3.0 + t * 1.3) + 0.6 * 5.0 * cos(p.x * 7.0 - t * 2.6 + p.y * 5.0));
+           float dhdx = ${WAVE_AMP.toFixed(3)} * (4.0 * cos(p.x * 4.0 + t * 1.9) * sin(p.y * 3.0 + t * 1.3) + 0.6 * 7.0 * cos(p.x * 7.0 - t * 2.6 + p.y * 5.0) + 0.35 * 11.0 * cos(p.x * 11.0 + t * 3.4 + p.y * 9.0));
+           float dhdy = ${WAVE_AMP.toFixed(3)} * (3.0 * sin(p.x * 4.0 + t * 1.9) * cos(p.y * 3.0 + t * 1.3) + 0.6 * 5.0 * cos(p.x * 7.0 - t * 2.6 + p.y * 5.0) + 0.35 * 9.0 * cos(p.x * 11.0 + t * 3.4 + p.y * 9.0));
+           dhdx += 0.04 * p.x / ${(LIQ_R * LIQ_R).toFixed(4)};
+           dhdy += 0.04 * p.y / ${(LIQ_R * LIQ_R).toFixed(4)};
            objectNormal = normalize(vec3(-dhdx, -dhdy, 1.0));
          }`,
       )
@@ -335,7 +353,7 @@ function makeLivingSurfaceMaterial(uTime: { value: number }): THREE.MeshStandard
         "#include <begin_vertex>",
         `#include <begin_vertex>
          vSurfXY = position.xy;
-         transformed.z += waveH(position.xy, uTime);`,
+         transformed.z += waveH(position.xy, uTime) + dishH(position.xy);`,
       );
     shader.fragmentShader = ("varying vec2 vSurfXY;\n" + shader.fragmentShader).replace(
       "#include <clipping_planes_fragment>",
@@ -346,16 +364,20 @@ function makeLivingSurfaceMaterial(uTime: { value: number }): THREE.MeshStandard
   return mat;
 }
 
-// Meniscus: the torus undulates around the ring (angle sines), amplitude
-// matched to the surface rim (±0.026) so the ring stays glued to the
-// surface edge instead of floating as a flat band.
+// Meniscus v2 (Bos 5 Dec 16:52: v1 reads as a THICK ORANGE RUBBER BAND):
+// thin (tube 0.012, ~4 px at 360 px) + subtle + SAME material family as the
+// liquid (#b5771f, not saturated orange) + hugging the glass wall (r 0.975,
+// y just above the surface) so it reads as the liquid climbing the glass,
+// not a separate object floating above it. Undulation amplitude matched to
+// the v2 surface rim (±0.039) so the ring stays glued to the surface edge.
 function makeLivingMeniscusMaterial(uTime: { value: number }): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
-    color: "#c07f2e",
+    color: "#b5771f",
     transparent: true,
-    opacity: 0.65,
-    roughness: 0.1,
+    opacity: 0.6,
+    roughness: 0.06,
     metalness: 0,
+    envMapIntensity: 1.3,
     depthWrite: false,
   });
   mat.onBeforeCompile = (shader) => {
@@ -365,7 +387,7 @@ function makeLivingMeniscusMaterial(uTime: { value: number }): THREE.MeshStandar
       `#include <begin_vertex>
        {
          float ang = atan(position.y, position.x);
-         transformed.z += 0.018 * sin(ang * 3.0 + uTime * 2.2) + 0.008 * sin(ang * 7.0 - uTime * 3.1);
+         transformed.z += 0.027 * sin(ang * 3.0 + uTime * 2.2) + 0.012 * sin(ang * 7.0 - uTime * 3.1);
        }`,
     );
   };
@@ -382,10 +404,13 @@ const CameraRig: React.FC<{ t: number; dur: number; living: boolean }> = ({ t, d
   // disc is seen edge-on and the waves are invisible except at the rim.
   // At y~2.8 the view looks ~11 deg down onto the surface, so the disc,
   // its travelling specular, and the undulating meniscus are all visible.
+  // v2: camera +0.25 higher again (yBase 3.05, ~13 deg down) so more of the
+  // surface itself is visible — the v1 11 deg view foreshortens the disc so
+  // much the waves only read at the rim (Bos 5 Dec 16:52).
   const k = ss(t / dur);
   const drift = living ? 0.12 : 0.1;
   const sway = living ? 0.05 * Math.sin(t * 0.45) : 0;
-  const yBase = living ? 2.8 : 2.3;
+  const yBase = living ? 3.05 : 2.3;
   camera.position.set(0.25 - drift * k + sway, yBase - 0.1 * k, 8.2 - 0.5 * k);
   camera.lookAt(0, 1.25, 0);
   return null;
@@ -527,8 +552,8 @@ const Scene: React.FC<{ living: boolean }> = ({ living }) => {
             around the ring (angle sines, ±0.026 — matched to the surface rim)
             instead of sitting as a flat band. */}
         {living ? (
-          <mesh position={[0, LIQ_TOP + 0.015, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4} material={livingMeniscusMat}>
-            <torusGeometry args={[LIQ_R - 0.02, 0.035, 10, 64]} />
+          <mesh position={[0, LIQ_TOP + 0.008, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4} material={livingMeniscusMat}>
+            <torusGeometry args={[LIQ_R - 0.005, 0.012, 8, 64]} />
           </mesh>
         ) : (
           <mesh position={[0, LIQ_TOP + 0.015, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4}>
@@ -569,10 +594,21 @@ const Scene: React.FC<{ living: boolean }> = ({ living }) => {
             depthWrite={false}
           />
         </mesh>
-        {/* glass rim (bright edge highlight so the rim reads) */}
-        <mesh position={[0, GLASS_H, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[GLASS_R, 0.022, 10, 64]} />
-          <meshStandardMaterial color="#e8f2ff" transparent opacity={0.3} roughness={0.05} metalness={0} envMapIntensity={1.6} depthWrite={false} />
+        {/* glass rim v2 (Bos 5 Dec 16:52: the rim must read as glass WITH
+            THICKNESS, not a single flat white line): two thin edge tori
+            (outer + inner wall edge) + a flat annulus for the wall-top face,
+            so the top edge reads as a glass wall with two surfaces. */}
+        <mesh position={[0, GLASS_H, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4}>
+          <torusGeometry args={[GLASS_R, 0.009, 8, 64]} />
+          <meshStandardMaterial color="#e8f2ff" transparent opacity={0.35} roughness={0.05} metalness={0} envMapIntensity={1.6} depthWrite={false} />
+        </mesh>
+        <mesh position={[0, GLASS_H, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4}>
+          <torusGeometry args={[GLASS_R - 0.035, 0.009, 8, 64]} />
+          <meshStandardMaterial color="#d8e8f8" transparent opacity={0.3} roughness={0.05} metalness={0} envMapIntensity={1.4} depthWrite={false} />
+        </mesh>
+        <mesh position={[0, GLASS_H, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
+          <ringGeometry args={[GLASS_R - 0.035, GLASS_R, 64]} />
+          <meshStandardMaterial color="#dce8f5" transparent opacity={0.22} roughness={0.05} metalness={0} envMapIntensity={1.4} depthWrite={false} />
         </mesh>
         {/* v3: base-edge highlight — a bright ring at the glass bottom
             corner so the base reads as a separate object against the dark
