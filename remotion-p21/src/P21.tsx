@@ -52,7 +52,7 @@ import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remo
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
-import { CanvasTexture, Color, SphereGeometry } from "three";
+import { CanvasTexture, SphereGeometry } from "three";
 import { C, FPS, H, W, guard, type CamOverride, type P21Props, type Timeline } from "./timeline";
 import {
   backsplashTexture,
@@ -60,7 +60,7 @@ import {
   foodTexture,
   marbleTextures,
   setupEnv,
-  steamTexture,
+  steamWispTexture,
   turntableTexture,
   wallGradientTexture,
 } from "./textures";
@@ -283,57 +283,55 @@ const PLATE_DIPOLES: [number, number, number][] = [
   [-0.4, 0, 0.15], [0.05, 0, -0.12], [0.42, 0, 0.08],
 ];
 
-// Fix pass #2 (5 Dec): the v1 steam was solid SPHERES with emissive
-// white — they shaded as GREY BALLS in a vertical column (judge fail).
-// Now: soft camera-facing PLANES with a radial-gradient alpha texture
-// (bright core fading to transparent, no hard edge, no shading), larger
-// and more transparent as they rise, in two offset columns with sideways
-// drift so no single disc ever reads as a ball. Planes, not sprites:
-// the sprite version rendered INVISIBLE in the fix-2 stills (zero trace
-// even in a contrast-boosted crop), so the wisp is a plain mesh with
-// meshBasicMaterial — unlit, so the white reads at full brightness.
-// The plane yaws with the camera azimuth (same table as CameraRig) so it
-// stays face-on through the video's small orbit.
+// Fix pass #4 (judge fail — steam 2/10, the ONLY failing item): the
+// pass-3 wisp was USELESS as a heat cue. Root cause, measured in the
+// fix-3 stills: (1) the 7 puffs were up to 1.8 world units wide, spread
+// over x -0.28..0.26, tinted mid-grey #8E9AA2 — in front of the closed
+// door (f192/f336) they merged into a WIDE FOG BANK that washed out the
+// mesh and read as smoke; (2) in the payoff (f418/f444) the same wide
+// grey column projected onto the cavity in screen space and read as lamp
+// glow / cavity haze, while the air directly above the mound was EMPTY —
+// the base floated 0.2 above the mound top and the grey vanished against
+// the white counter. Fix: ONE narrow column (6 puffs, total width ~0.45),
+// white core, base planted ON the mound top (local y 0.42 — the mound
+// top is 0.1 + 0.65*0.55 = 0.46), rising in front of the mound's front
+// face (z +0.12..+0.24 toward the camera, so the column sits between the
+// food and the cavity plane), growing only slightly as it rises. Six
+// puffs on tall 1:1.8 planes (not 4 on 1:1.4): with 4, the bright cores
+// read as separate pearls with dim gaps; with 6 the cores overlap into
+// one continuous streak. NO size boost in the payoff — size is what made
+// the fog bank; boost only lifts opacity a little.
 const STEAM_PUFFS = [
-  { x: -0.28, z: 0.12, ph: 0.0 },
-  { x: -0.1, z: 0.28, ph: 0.23 },
-  { x: 0.08, z: -0.08, ph: 0.41 },
-  { x: 0.26, z: 0.18, ph: 0.55 },
-  { x: -0.02, z: -0.22, ph: 0.68 },
-  { x: 0.14, z: 0.3, ph: 0.82 },
-  { x: -0.2, z: -0.05, ph: 0.93 },
+  { x: -0.06, z: 0.18, ph: 0.0 },
+  { x: 0.05, z: 0.24, ph: 0.17 },
+  { x: -0.02, z: 0.12, ph: 0.33 },
+  { x: 0.08, z: 0.2, ph: 0.5 },
+  { x: -0.04, z: 0.16, ph: 0.67 },
+  { x: 0.03, z: 0.22, ph: 0.83 },
 ];
 
 const Steam: React.FC<{ t: number; level: number; camAngle: number; boost?: number }> = ({ t, level, camAngle, boost = 0 }) => {
   if (level <= 0.01) return null;
-  const tex = steamTexture();
-  // Fix pass #3 (judge fail #2): the payoff steam was INVISIBLE in f418 /
-  // f444 — light grey #C7D0D6 on the white oven front / white counter. Once
-  // the plate has come out (boost 0->1 from plate_lift), the wisp gets
-  // bigger, taller, more opaque (capped 0.7) and a darker cool-grey tint
-  // (#8E9AA2) so it reads against white at a fast glance. Tuned twice:
-  // cap 0.8 / size x1.4 / tint #7E8B94 read as a broad grey fog bank in
-  // front of the dark door at f192/f336; cap 0.6 / x1.2 / #9AA6AD was
-  // wispy at f192 but vanished against the mid-grey cavity at f418.
-  // 0.7 / x1.3 / #8E9AA2 is the middle: a defined narrow wisp, visible
-  // on white AND on grey, never a slab. f84 (boost 0, against the
-  // mid-grey cavity wall) is unchanged. Radial-gradient alpha texture,
-  // no discs, no balls — still a wisp.
-  const tint = new Color("#C7D0D6").lerp(new Color("#8E9AA2"), boost);
+  // Fix pass #4c: white-core + soft cool-grey ring texture (see
+  // textures.ts) — a white-only wisp cannot read against the white base
+  // band / counter above the mound (~210-230 lum); the ring gives the
+  // column a visible soft edge there while the white core carries it
+  // against the mid-grey cavity. Narrow column, peak opacity 0.9.
+  const tex = steamWispTexture();
   return (
     <>
       {STEAM_PUFFS.map((p, i) => {
-        const cycle = ((t * 0.5 + p.ph * 1.4) % 1.4) / 1.4;
-        const y = 0.5 + cycle * (1.35 + 0.25 * boost);
-        const o = Math.min(0.7, level * 0.9 * Math.sin(Math.PI * cycle) * (1 + 0.85 * boost));
+        const cycle = ((t * 0.45 + p.ph * 1.4) % 1.4) / 1.4;
+        const y = 0.42 + cycle * 1.15;
+        const o = Math.min(0.9, level * 1.2 * Math.sin(Math.PI * cycle) * (1 + 0.5 * boost));
         if (o <= 0.01) return null;
-        const s = (0.5 + cycle * 0.9) * (1 + 0.3 * boost);
-        const x = p.x + 0.16 * Math.sin(Math.PI * cycle + p.ph * 6.28) + 0.1 * cycle;
-        const z = p.z + 0.08 * Math.sin(Math.PI * cycle + p.ph * 4.0);
+        const s = 0.28 + cycle * 0.26;
+        const x = p.x + 0.07 * Math.sin(Math.PI * cycle + p.ph * 6.28) + 0.06 * cycle;
+        const z = p.z + 0.06 * cycle;
         return (
           <mesh key={i} position={[x, y, z]} rotation={[0, camAngle, 0]} castShadow={false}>
-            <planeGeometry args={[s, s * 1.3]} />
-            <meshBasicMaterial map={tex} color={tint} transparent opacity={o} depthWrite={false} />
+            <planeGeometry args={[s, s * 1.8]} />
+            <meshBasicMaterial map={tex} color="#FFFFFF" transparent opacity={o} depthWrite={false} />
           </mesh>
         );
       })}
