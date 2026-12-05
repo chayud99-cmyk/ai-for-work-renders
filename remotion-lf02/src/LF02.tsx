@@ -273,7 +273,17 @@ const Lights: React.FC = () => (
 // ---- SC-01: Sky dome (BAB 0-1). Blue sky dome, Sun disc high, white beam
 // enters, clouds drift, green ground horizon. Camera slowly dollies in.
 const SC01: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
-  const beamOp = 0.85 * clamp01((t - A.hook_mid) / 2);
+  // BEAT FIX (Panel run #1 / v2 gate: the pill moving to frame 0 removed the
+  // opening pill fade-in beat, leaving a 13-interval run at 0-16s). The beam
+  // now rushes in fast at hook_mid and the Sun's glow swells with it, so the
+  // hook lands with a visible beat at ~2.2s, tied to the narration.
+  const beamOp = 0.85 * clamp01((t - A.hook_mid) / 0.5);
+  const flare =
+    clamp01((t - A.hook_mid) / 0.35) * (1 - clamp01((t - (A.hook_mid + 0.45)) / 0.8));
+  // Ground brightens as the beam arrives (sunlight hits the ground): the
+  // beam + flare alone are white-on-pale and too weak to register as a
+  // beat, the dark ground is the only high-contrast surface in SC-01.
+  const light = clamp01((t - A.hook_mid) / 1.5);
   return (
     <>
       <fog attach="fog" args={[C.sky, 18, 40]} />
@@ -286,14 +296,14 @@ const SC01: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
       </mesh>
       <mesh position={[4.5, 3.6, -3]}>
         <sphereGeometry args={[1.55, 32, 32]} />
-        <meshStandardMaterial color={C.sunWhite} roughness={0.4} metalness={0} transparent opacity={0.22} emissive={C.sunWhite} emissiveIntensity={0.8} depthWrite={false} />
+        <meshStandardMaterial color={C.sunWhite} roughness={0.4} metalness={0} transparent opacity={0.22 + 0.28 * flare} emissive={C.sunWhite} emissiveIntensity={0.8} depthWrite={false} />
       </mesh>
       {/* White beam enters from the Sun toward the viewer */}
-      {beamOp > 0 && <Beam from={[4.2, 3.3, -3]} to={[-1.5, 0.4, -3]} color="#FFFFFF" radius={0.09} opacity={beamOp} />}
+      {beamOp > 0 && <Beam from={[4.2, 3.3, -3]} to={[-1.5, 0.4, -3]} color="#FFFFFF" radius={0.14} opacity={beamOp} />}
       {/* Ground horizon, the sky has somewhere to end (no void) */}
       <mesh position={[0, -3.4, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[60, 24]} />
-        <meshStandardMaterial color={C.ground} roughness={0.9} metalness={0} />
+        <meshStandardMaterial color={lerpHex(C.ground, "#4E8A56", light)} roughness={0.9} metalness={0} />
       </mesh>
       <Cloud position={[-5.5, 2.2, -4]} scale={1.3} t={t} phase={0} />
       <Cloud position={[1.5, 2.8, -6]} scale={1.0} t={t} phase={2.1} />
