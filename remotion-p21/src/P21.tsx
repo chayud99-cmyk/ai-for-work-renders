@@ -493,7 +493,12 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   // Control-panel display: small dark window with green digits ("11:00",
   // like the reference). D3 fix loop #1 — the v1 display was a blank
   // light-green slab with no digits.
-  const displayTex = useMemo(() => {
+  // Fix loop #5 (Panel run #1 defect 2): the clock is a continuity
+  // device — it reads 11:00 until the door opens (door_w 2.06 s, the
+  // "dua menit kemudian" beat) and 11:02 after it. A static 11:00 during
+  // a two-minute jump is a real defect. Two textures, swapped per frame;
+  // the mesh below picks by t, so both stills and the matrix render see it.
+  const makeDisplayTex = (label: string) => {
     const cv = document.createElement("canvas");
     cv.width = 256;
     cv.height = 96;
@@ -504,9 +509,12 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
     ctx.font = "bold 62px 'DejaVu Sans Mono', monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("11:00", 128, 52);
+    ctx.fillText(label, 128, 52);
     return new CanvasTexture(cv);
-  }, []);
+  };
+  const displayTex1100 = useMemo(() => makeDisplayTex("11:00"), []);
+  const displayTex1102 = useMemo(() => makeDisplayTex("11:02"), []);
+  const displayTex = t >= A.door_w ? displayTex1102 : displayTex1100;
 
   // Brand text on the door face (G6 fix loop #3): the reference has
   // "FARBERWARE" in small silver-grey letters centred below the mesh
@@ -1169,9 +1177,10 @@ const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
       <div style={{ ...pill, top: 300, fontSize: 42, opacity: op("pills-waves") }}>
         2,45 GHz
       </div>
-      <div style={{ ...pill, top: 420, fontSize: 42, opacity: op("pills-waves") }}>
-        12,2 cm
-      </div>
+      {/* Fix loop #5 (Panel run #1 defect 3): the second pill was "12,2 cm"
+          — a correct number (lambda = c/f) that the narration never speaks.
+          Rewording it to "2,45 GHz" would duplicate the pill above, so the
+          pill is DROPPED instead: every on-screen number must be spoken. */}
       <div
         style={{
           position: "absolute", left: "50%", top: 200, transform: "translateX(-50%)",
