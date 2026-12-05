@@ -27,14 +27,16 @@
 //   shadow strands) + roughness 0.6-0.9, self-shadowing, ~8% stray
 //   strands at odd angles + 15 ultra-fine flyaways (radius 0.007-0.010)
 //   arcing out of the lock. Strands individually visible at 360 px.
-// - Paper bits: 12 small white curled slivers (0.12 x 0.08, two halves
-//   folded 25-35° along the long axis, thickness 0.014-0.020, two-tone:
-//   top face warm off-white, folded face darker warm grey) scattered
-//   on the table under the comb's path; they leap to the teeth at
-//   3.50-4.88 (fluttering as they arc up), dangle while the comb lifts,
-//   and fall back at the CTA (micro-loop). Stuck bits straddle the tooth
-//   line (z ~0.01, not pasted in front at 0.06) with a tiny soft shadow
-//   under each one, so they read as wedged between the teeth.
+// - Paper bits: 12 small white torn scraps (irregular outline, gentle
+//   cup toward the camera, 0.012 thick, two-tone: warm off-white face,
+//   darker warm-grey torn edge) scattered on the table under the comb's
+//   path; they leap to the teeth at 3.50-4.88 (fluttering as they arc up),
+//   dangle while the comb lifts, and fall back at the CTA (micro-loop).
+//   Stuck bits sit face-on just in front of the tooth plane (z 0.035,
+//   back face ~0.029 clear of the tooth fronts) with a tiny soft shadow
+//   under each one, so they read as clinging to the teeth. (Round 3:
+//   the round-2 two-half V-fold put the back half BEHIND the teeth, and
+//   the teeth sliced it into mini-combs — the fold is deleted.)
 // - NO hand model (P19 precedent: held objects float with a subtle glow).
 //
 // MATERIAL LESSONS from the P19 pilot (do not regress):
@@ -264,31 +266,76 @@ const combPose = (A: Record<string, number>, t: number): CombPose => {
   return lerp(LIFT, HOVER, easeOut((t - A.cta_w) / (A.end_last - A.cta_w)));
 };
 
-// ---- Paper bits: curled slivers, not flat boxes (realism round 2). ----
-// Each bit is two thin halves folded along its long (x) axis into a
-// VISIBLE tent (fold 25-35° per half — round 1's 10-20° was invisible at
-// video scale) with its own thickness 0.014-0.020. The two halves are
-// two-tone (warm off-white top face, darker warm-grey folded face) and
-// have unequal widths + a slight end skew, so the outline is an irregular
-// scrap, not a sharp white rectangle. Geometry is per-bit (12 variants),
-// built once at module level.
-const BIT_GEOS: {
-  left: { w: number; t: number; fold: number };
-  right: { w: number; t: number; fold: number };
-  twist: number;
-}[] = Array.from({ length: 12 }, (_, i) => {
-  const foldL = (25 + rnd(i + 500) * 10) * (Math.PI / 180);
-  const foldR = (25 + rnd(i + 550) * 10) * (Math.PI / 180);
-  const t = 0.014 + rnd(i + 600) * 0.006;
-  const wL = 0.05 + rnd(i + 650) * 0.02;
-  const wR = 0.05 + rnd(i + 700) * 0.02;
-  const twist = (rnd(i + 750) - 0.5) * 0.12; // slight end skew — no square ends
-  return { left: { w: wL, t, fold: foldL }, right: { w: wR, t, fold: foldR }, twist };
-});
+// ---- Paper bits: torn scraps, not folded boxes (realism round 3). ----
+// Round 2's two-box V-fold is DELETED: the fold's back half sat behind
+// the tooth plane, so the black teeth sliced the bright back face into
+// regular white segments — the "tiny white comb" defect (proven by
+// experiment: z 0.01 -> 0.05 removed the slicing, teeth-hidden removed
+// the last top-edge bumps). Each bit is now ONE thin sheet with an
+// IRREGULAR torn outline (per-bit radial jitter on a rounded-rect base,
+// no periodic feature anywhere), gently cupped toward the camera, two
+// tone (warm off-white face, darker warm-grey torn edge), presented
+// FACE-ON to the camera while stuck (rotX ~0.12) so the whole face sits
+// in front of the tooth plane (back face z ~0.029 > tooth front +0.006)
+// and the teeth are occluded where they meet the bit — a scrap clinging
+// flat to the teeth, which is what static cling actually does. On the
+// table the sheet lies flat (rotX ~1.45, face up). Geometry is per-bit
+// (12 variants), built once at module level.
+const BIT_GEOS: { geo: ExtrudeGeometry; rx: number; ry: number }[] =
+  Array.from({ length: 12 }, (_, i) => {
+    const rx = 0.055 + rnd(i + 500) * 0.017; // half-length 0.055-0.072
+    const ry = 0.034 + rnd(i + 550) * 0.014; // half-height 0.034-0.048
+    const cup = 0.01 + rnd(i + 600) * 0.012; // cup toward camera 0.010-0.022
+    const cupY = 0.006 + rnd(i + 650) * 0.008;
+    const n = 13 + Math.floor(rnd(i + 700) * 5); // 13-17 outline points
+    const shape = new Shape();
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      // Rounded-rect base (exponent 0.75) + irregular radial jitter
+      // (+-16%, per-vertex, non-periodic) + one torn corner pulled out.
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const bx = rx * Math.sign(ca) * Math.pow(Math.abs(ca), 0.75);
+      const by = ry * Math.sign(sa) * Math.pow(Math.abs(sa), 0.75);
+      let r = 1 + (rnd(i * 31 + k * 7 + 800) - 0.5) * 0.32;
+      if (k === 3 + Math.floor(rnd(i + 850) * 3)) r *= 1.22; // torn corner
+      const x = bx * r;
+      const y = by * r;
+      if (k === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    }
+    shape.closePath();
+    const geo = new ExtrudeGeometry(shape, {
+      depth: 0.012, // paper thickness
+      bevelEnabled: false,
+    });
+    geo.translate(0, 0, -0.006); // centre the thickness on z=0
+    // Gentle cup toward +z (camera): the ends/edges lift off the tooth
+    // plane, the centre stays back — silhouette curl, no crease, no
+    // ridge. Original normals kept (no computeVertexNormals: the cap
+    // triangulation is coarse, flat normals would facet the curl).
+    const pos = geo.attributes.position;
+    for (let v = 0; v < pos.count; v++) {
+      const x = pos.getX(v);
+      const y = pos.getY(v);
+      pos.setZ(
+        v,
+        pos.getZ(v) + cup * (x / rx) * (x / rx) + cupY * (y / ry) * (y / ry),
+      );
+    }
+    pos.needsUpdate = true;
+    return { geo, rx, ry };
+  });
 
 // ---- Paper-bit world position: table -> leap to teeth -> dangle -> fall ----
-// rotX is the bit's pitch (0.15 resting tilt); during the leap the bit
-// flutters (rotX/rotZ oscillate as it arcs up) and settles with a tilt.
+// rotX is the bit's pitch. Round 3: the sheet is built face-on (x-y
+// plane), so HOME is rotX ~1.45 (lying flat on the table, face up) and
+// STUCK is rotX ~0.12 (face toward the camera, clinging flat to the
+// tooth plane — the leap rotates the sheet up as it arcs to the comb).
+// During the leap/fall the bit flutters (rotX/rotZ oscillate), calm at
+// both ends (fl = 0 at p = 0 and p = 1).
+const ROTX_HOME = 1.45;
+const ROTX_STUCK = 0.12;
 const bitPos = (
   A: Record<string, number>,
   t: number,
@@ -298,18 +345,22 @@ const bitPos = (
 ): { x: number; y: number; z: number; rot: number; rotX: number } => {
   const home = { x: b.hx, y: TABLE_Y + 0.02, z: b.hz, rot: b.hrot };
   // Stuck: ride the comb (local attach offset, rotated by comb rot).
-  // z 0.01 (round 2): the bit STRADDLES the tooth line so the teeth pass
-  // through its middle — it reads as wedged between the teeth, not pasted
-  // over them (round 1's z 0.06 put it in front of the teeth).
+  // z 0.035 (round 3): the sheet's back face sits at ~0.029, clear of
+  // the tooth fronts (+0.006) with margin even at the rotX tilt — the
+  // teeth are occluded where they meet the bit, never slicing it (the
+  // round-2 z 0.01 put the fold's back half BEHIND the teeth, which is
+  // what chopped the bits into mini-combs). The bit still reads as
+  // clinging to the teeth, not floating: it is 0.035 in front of the
+  // tooth plane (round 1's 0.06 was the "pasted over" distance).
   const cos = Math.cos(pose.rot);
   const sin = Math.sin(pose.rot);
   const stuck = {
     x: pose.x + b.ax * cos - b.ay * sin,
     y: pose.y + b.ax * sin + b.ay * cos,
-    z: 0.01,
+    z: 0.035,
     rot: b.hrot * 0.3 + 0.25 * Math.sin(t * 3 + i * 1.3), // dangle wobble
   };
-  if (t < b.leapAt) return { ...home, rotX: 0.15 };
+  if (t < b.leapAt) return { ...home, rotX: ROTX_HOME };
   if (t < A.bits_stick) {
     // Leap: arc up from the table to the tooth (staggered per bit).
     const p = clamp01((t - b.leapAt) / 0.5);
@@ -322,10 +373,10 @@ const bitPos = (
       y: home.y + (stuck.y - home.y) * easeOut(p) + arc,
       z: home.z + (stuck.z - home.z) * p,
       rot: home.rot + (stuck.rot - home.rot) * p + fl * 0.7,
-      rotX: 0.15 + fl,
+      rotX: ROTX_HOME + (ROTX_STUCK - ROTX_HOME) * easeOut(p) + fl,
     };
   }
-  if (t < b.fallAt) return { ...stuck, rotX: 0.15 };
+  if (t < b.fallAt) return { ...stuck, rotX: ROTX_STUCK };
   // Fall: drop back to the table for the micro-loop (mild flutter).
   const p = clamp01((t - b.fallAt) / 0.6);
   const fl = Math.sin(p * Math.PI) * Math.sin(p * Math.PI * 2 + i * 1.1) * 0.25;
@@ -334,7 +385,7 @@ const bitPos = (
     y: stuck.y + (home.y - stuck.y) * easeIn(p),
     z: stuck.z + (home.z - stuck.z) * p,
     rot: stuck.rot + (home.rot - stuck.rot) * p + fl * 0.7,
-    rotX: 0.15 + fl,
+    rotX: ROTX_STUCK + (ROTX_HOME - ROTX_STUCK) * easeIn(p) + fl,
   };
 };
 
@@ -374,8 +425,16 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
     <>
       <fog attach="fog" args={["#2A1E12", 14, 26]} />
       <ambientLight intensity={0.55} />
+      {/* Key light — round 3: re-aimed near top-down [1.2, 8, 2.5]
+          (was [4.5, 7, 5]). The old low raking angle threw the comb's
+          real shadow ~1.5-2x the comb's width to the LEFT as a long thin
+          hard streak, and the contact blob was too faint to anchor
+          against it — the comb read as floating over a lone smear. From
+          near-overhead the real shadow lands almost directly under the
+          comb (offset ~0.2 left at lift height) and merges with the
+          contact blob into one grounded shadow mass. */}
       <directionalLight
-        position={[4.5, 7, 5]}
+        position={[1.2, 8, 2.5]}
         intensity={2.0}
         castShadow
         shadow-mapSize-width={2048}
@@ -413,28 +472,33 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
           <meshBasicMaterial color="#140D06" transparent opacity={e.o} depthWrite={false} />
         </mesh>
       ))}
-      {/* Soft contact shadow under the COMB (realism round 2): the key
-          light's real shadow streaks far to the left when the comb is high,
-          so without this the comb reads as floating over a scratch on the
-          table. A soft dark ellipse on the table that TRACKS the comb's x
-          (same technique as the hair contact shadow) grounds it at every
+      {/* Soft contact shadow under the COMB (realism round 2, strengthened
+          round 3): a soft dark ellipse on the table that TRACKS the comb's
+          x (same technique as the hair contact shadow) grounds it at every
           pose. Opacity/scale follow the comb's height above the table:
-          strongest + tightest when low, weaker + wider when high. The real
-          streak shadow (with its tooth pattern) is untouched. */}
+          strongest + tightest when low, weaker + wider when high. Round 3
+          raises the opacities (0.13/0.22 -> 0.20/0.32) and the high-pose
+          floor (0.65 -> 0.80) — the round-2 blob was too faint to register
+          against the key light's streak — widens the ellipse in z
+          (0.18 -> 0.26, a real shadow pool has depth, not a hairline) and
+          grows it more with height (0.25 -> 0.40: larger, softer, fainter
+          when high, never a thin hard streak). Together with the re-aimed
+          key light (real shadow now lands under the comb, not far left),
+          the two read as one grounded shadow mass. */}
       {[
-        { s: 1.0, o: 0.13 },
-        { s: 0.62, o: 0.22 },
+        { s: 1.0, o: 0.2 },
+        { s: 0.62, o: 0.32 },
       ].map((e, k) => {
         const hAbove = pose.y - TABLE_Y; // 0.48 (LOW) .. 1.35 (LIFT)
         const hF = clamp01((1.35 - hAbove) / (1.35 - 0.48)); // 1 low, 0 high
-        const op = e.o * (0.65 + 0.35 * hF);
-        const sc = e.s * (1 + 0.25 * (1 - hF));
+        const op = e.o * (0.8 + 0.2 * hF);
+        const sc = e.s * (1 + 0.4 * (1 - hF));
         return (
           <mesh
             key={k}
             position={[pose.x, TABLE_Y + 0.0035 + k * 0.0004, 0]}
             rotation={[-Math.PI / 2, 0, 0]}
-            scale={[sc, 0.18 * sc, 1]}
+            scale={[sc, 0.26 * sc, 1]}
           >
             <circleGeometry args={[1, 32]} />
             <meshBasicMaterial color="#140D06" transparent opacity={op} depthWrite={false} />
@@ -529,28 +593,26 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         />
       </mesh>
 
-      {/* Paper bits: leap / stick / dangle / fall (see bitPos). Round 2:
-          each bit is two thin halves folded along its long axis into a
-          VISIBLE tent (25-35° per half, own thickness 0.014-0.020) — a
-          curled scrap, not a flat white box — with a two-tone face
-          (warm off-white top, darker warm-grey folded face) + unequal
-          half-widths and a slight end skew, and it flutters (rotX/rotZ)
-          while airborne during the leap/fall. Stuck bits straddle the
-          tooth line (z 0.01) with a tiny soft shadow ellipse just below
-          each one, so they read as wedged between the teeth. */}
+      {/* Paper bits: leap / stick / dangle / fall (see bitPos). Round 3:
+          each bit is ONE thin torn sheet (irregular outline, gentle cup,
+          no fold, no crease) — a curled scrap, not a flat white box —
+          with a two-tone read (warm off-white face, darker warm-grey
+          torn edge) and a unique outline per bit, and it flutters
+          (rotX/rotZ) while airborne during the leap/fall. Stuck bits sit
+          face-on just in front of the tooth plane (z 0.035) with a tiny
+          soft shadow ellipse just below each one, so they read as
+          clinging to the teeth. */}
       {BITS.map((b, i) => {
         const p = bitPos(A, t, b, i, pose);
         const g = BIT_GEOS[i];
         const stuckNow = t >= A.bits_stick && t < b.fallAt;
         return (
           <group key={i} position={[p.x, p.y, p.z]} rotation={[p.rotX, 0, p.rot]}>
-            <mesh position={[0, 0, -g.left.w / 2]} rotation={[g.left.fold, 0, g.twist]} castShadow>
-              <boxGeometry args={[0.12, g.left.t, g.left.w]} />
-              <meshStandardMaterial color={C.paperTop} roughness={0.7} metalness={0.0} />
-            </mesh>
-            <mesh position={[0, 0, g.right.w / 2]} rotation={[-g.right.fold, 0, g.twist]} castShadow>
-              <boxGeometry args={[0.12, g.right.t, g.right.w]} />
-              <meshStandardMaterial color={C.paperShade} roughness={0.8} metalness={0.0} />
+            {/* ExtrudeGeometry material groups: 0 = caps (front/back
+                faces), 1 = side walls (the torn edge). */}
+            <mesh geometry={g.geo} castShadow>
+              <meshStandardMaterial attach="material-0" color={C.paperTop} roughness={0.7} metalness={0.0} />
+              <meshStandardMaterial attach="material-1" color={C.paperShade} roughness={0.8} metalness={0.0} />
             </mesh>
             {/* Tiny soft shadow under a stuck bit: a dark ellipse just
                 below the bit, on the tooth row behind it — the contact cue
