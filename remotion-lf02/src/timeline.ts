@@ -1,4 +1,4 @@
-// LF02 tokens. Ground is sky blue #2E6FD8 (package §4 thumbnail) — FRESH
+// LF02 tokens. Ground is sky blue #2E6FD8 (package §4 thumbnail), FRESH
 // (LF01 krem #FFF8E7; Part 19 deep sea #0B2233; Part 18 pale teal #D9EFE8).
 // No webfonts: the runner has no guarantee of Urbanist/DM Mono, so the
 // stack is system sans-serif (DejaVu Sans on ubuntu-24.04).

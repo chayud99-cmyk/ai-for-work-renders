@@ -1,16 +1,16 @@
-// LF02 — PhysicAI Long-Form 02: "Kenapa Langit Biru? Hamburan Cahaya Dijelaskan"
+// LF02, PhysicAI Long-Form 02: "Kenapa Langit Biru? Hamburan Cahaya Dijelaskan"
 // 1920x1080, 24fps, 338.875s (8133 frames). FULL 3D via Three.js / R3F,
 // one composition LF02, 8 scenes SC-01..SC-08 selected by timeline anchors
-// (one composition — the GitHub Actions matrix renders ONE composition over
+// (one composition, the GitHub Actions matrix renders ONE composition over
 // frame ranges; the package's "one composition per chapter" is realised as
 // one scene function per chapter inside this composition).
 // Camera: declarative CameraRig (dolly + orbit), NO useFrame(), NO zoom
 // float, NO camera roll ever. Materials: metalness capped 0.65-0.7.
 // Lighting: ambient 0.55, key directional 1.9 with shadows, cool rim 0.6,
-// warm fill 0.5, fog for depth. NO plain black/dark void background — every
+// warm fill 0.5, fog for depth. NO plain black/dark void background, every
 // scene has real context (sky dome + ground, deep blue + stars, sunset sky).
 // On-screen text: HTML overlay (NOT in the 3D canvas), safe zones
-// x 96-1824, y 60-900. Captions are NOT in Remotion — burned post-render
+// x 96-1824, y 60-900. Captions are NOT in Remotion, burned post-render
 // from the Whisper .ass (numbers as digits).
 // Honesty: atmosphere thickness, molecule size and beam lengths are drawn
 // NOT to scale (disclosed in the description); 5,9x is the scattering
@@ -29,7 +29,7 @@ import { C, FPS, H, W, guard, type Anch, type LF02Props, type Timeline } from ".
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const easeOut = (x: number) => 1 - (1 - x) * (1 - x);
 
-// Deterministic pseudo-random from an index (no Math.random — every frame
+// Deterministic pseudo-random from an index (no Math.random, every frame
 // must render identically on every runner).
 const rnd = (i: number, s: number): number => {
   const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
@@ -48,7 +48,7 @@ const win = (t: number, t0: number, t1: number): number => {
 type V3 = [number, number, number];
 
 // ---- Sky dome: big BackSide sphere, vertex-colour gradient (zenith -> horizon).
-// Pure three.js, no canvas texture — deterministic on every runner.
+// Pure three.js, no canvas texture, deterministic on every runner.
 const SkyDome: React.FC<{ top: string; horizon: string }> = ({ top, horizon }) => {
   const geo = useMemo(() => {
     const g = new BufferGeometry();
@@ -153,7 +153,7 @@ const Beam: React.FC<{ from: V3; to: V3; color: string; radius?: number; opacity
   );
 };
 
-// ---- Molecule field: small white spheres drifting slowly (schematic —
+// ---- Molecule field: small white spheres drifting slowly (schematic,
 // a true 0,3 nm molecule next to a 450 nm wave is invisible; the video
 // never implies the drawn size ratio is real).
 const MoleculeField: React.FC<{ t: number; center?: V3; count?: number; spread?: number }> = ({
@@ -195,7 +195,7 @@ const MoleculeField: React.FC<{ t: number; center?: V3; count?: number; spread?:
 };
 
 // ---- Earth: blue sphere + green continent patches that HUG the surface
-// (SphereGeometry patches at r*1.02 — flat caps, never bumps) + thin
+// (SphereGeometry patches at r*1.02, flat caps, never bumps) + thin
 // transparent atmosphere shell (thickness EXAGGERATED for visibility,
 // disclosed as not to scale in the description). Static (no spin): the
 // continents must stay on the camera side for the whole video.
@@ -221,7 +221,7 @@ const Earth: React.FC<{ position: V3; r?: number; t: number }> = ({ position, r 
           <meshStandardMaterial color={C.earthGreen} roughness={0.8} metalness={0} />
         </mesh>
       ))}
-      {/* atmosphere shell — thin, transparent, exaggerated thickness */}
+      {/* atmosphere shell, thin, transparent, exaggerated thickness */}
       <mesh>
         <sphereGeometry args={[r * 1.12, 48, 48]} />
         <meshStandardMaterial
@@ -290,7 +290,7 @@ const SC01: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
       </mesh>
       {/* White beam enters from the Sun toward the viewer */}
       {beamOp > 0 && <Beam from={[4.2, 3.3, -3]} to={[-1.5, 0.4, -3]} color="#FFFFFF" radius={0.09} opacity={beamOp} />}
-      {/* Ground horizon — the sky has somewhere to end (no void) */}
+      {/* Ground horizon, the sky has somewhere to end (no void) */}
       <mesh position={[0, -3.4, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[60, 24]} />
         <meshStandardMaterial color={C.ground} roughness={0.9} metalness={0} />
@@ -338,7 +338,7 @@ const SC03: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
       <fog attach="fog" args={["#16294D", 18, 42]} />
       <SkyDome top="#0B1E33" horizon="#1B4F9C" />
       <Stars />
-      {/* Sun sphere, glowing white, behind the bar — high (y 3.6) so the
+      {/* Sun sphere, glowing white, behind the bar, high (y 3.6) so the
           pill at top ~300 px never covers the disc. */}
       <mesh position={[0, 3.6, -4]}>
         <sphereGeometry args={[1.35, 32, 32]} />
@@ -419,6 +419,13 @@ const SC04: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
 const SC05: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const eyeIn = clamp01((t - A.eye_w) / 1.2);
   const violetFade = 1 - 0.75 * eyeIn; // violet rays dim as they reach the eye
+  // BEAT FIX (Panel run #1: 15s without a big beat from ~184s): the Sun
+  // emits less violet from sunviolet_w, so the violet fan dims sharply
+  // there; then a bright blue pulse fires toward the eye just before it
+  // appears. Both are large-area changes tied to the narration beats.
+  const violetDim = 1 - 0.65 * clamp01((t - A.sunviolet_w) / 0.8);
+  const bluePulse =
+    clamp01((t - (A.eye_w - 1.7)) / 0.4) * (1 - clamp01((t - (A.eye_w - 0.6)) / 0.6));
   return (
     <>
       <fog attach="fog" args={["#16294D", 18, 42]} />
@@ -437,12 +444,16 @@ const SC05: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
             to={[-2.2 + Math.cos(a) * len, 0.8 + Math.sin(a) * len * 0.65, 0]}
             color={C.rayViolet}
             radius={0.055}
-            opacity={0.85 * violetFade * win(t, A.violet_w, A.ozone_w)}
+            opacity={0.85 * violetFade * violetDim * win(t, A.violet_w, A.ozone_w)}
           />
         );
       })}
       {/* Blue rays stay bright toward the eye */}
       <Beam from={[-2.2, 0.8, 0]} to={[2.2, 0.4, 0]} color={C.rayBlue} radius={0.08} opacity={0.9 * win(t, A.eye_w, A.ozone_w)} />
+      {/* Blue pulse: bright flash toward the eye just before it appears (beat) */}
+      {bluePulse > 0 && (
+        <Beam from={[-2.2, 0.8, 0]} to={[2.2, 0.4, 0]} color={C.rayBlue} radius={0.13} opacity={0.95 * bluePulse} />
+      )}
       {/* Stylised eye (sphere + iris + pupil), fades in at eye_w */}
       {eyeIn > 0 && (
         <group position={[3.4, 0.3, 0]} scale={eyeIn}>
@@ -461,7 +472,7 @@ const SC05: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
         </group>
       )}
       {/* Ozone band: thin faint high band glowing at ozone_w (was a thick
-          grey plank — now 0.14 thick, higher, more transparent). */}
+          grey plank, now 0.14 thick, higher, more transparent). */}
       <mesh position={[0, 4.3, -2]}>
         <boxGeometry args={[11, 0.14, 0.2]} />
         <meshStandardMaterial color="#7FB2FF" roughness={0.4} metalness={0} transparent opacity={0.28 * win(t, A.ozone_w, A.noon_w)} emissive="#7FB2FF" emissiveIntensity={0.7} depthWrite={false} />
@@ -473,6 +484,14 @@ const SC05: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
 // ---- SC-06: Sunset long-path geometry (BAB 5). Side view: Earth + shell,
 // Sun noon (short vertical path) vs horizon (long slanting wedge, ~38x).
 // Beam changes white -> orange -> red along the long path.
+// Hex colour lerp for the dusk shift (BEAT FIX, Panel run #1: the gate's
+// real dead window is ~230-249s, not 184s, see SC06 dusk below).
+function lerpHex(a: string, b: string, f: number): string {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  const pc = pa.map((v, i) => Math.round(v + (pb[i] - v) * f));
+  return `#${pc.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
 const SC06: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   // Sun drops from noon-high to horizon across noon_w -> bluegone_w.
   const drop = clamp01((t - A.noon_w) / (A.bluegone_w - A.noon_w));
@@ -481,10 +500,19 @@ const SC06: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   const sunColor = drop < 0.5 ? C.sunWhite : C.sunOrange;
   const longOp = win(t, A.horizon_w, A.onerule_w);
   const shortOp = win(t, A.noon_w, A.horizon_w);
+  // BEAT FIX (Panel run #1: longest run without a big beat is 15 gate
+  // intervals at video ~230-249s, SC-06: the Sun sits at the horizon and
+  // nothing changes). Once the Sun reaches the horizon (bluegone_w) the
+  // sky deepens into dusk over 3s, the blue scatter rays fade out (blue is
+  // gone, scattered away), and the red long-path beam glows brighter.
+  // Full-frame colour shift = a guaranteed big beat, tied to the narration.
+  const dusk = clamp01((t - A.bluegone_w) / 3.0);
+  const skyTop = lerpHex("#3A5A8C", "#2E4A75", dusk);
+  const skyHor = lerpHex("#F5A55C", "#E8853A", dusk);
   return (
     <>
       <fog attach="fog" args={["#E8722A", 20, 46]} />
-      <SkyDome top="#3A5A8C" horizon="#F5A55C" />
+      <SkyDome top={skyTop} horizon={skyHor} />
       <Earth position={[-3.2, -1.2, -2]} r={2.5} t={t} />
       {/* Sun: noon high -> horizon low */}
       <mesh position={[sunX, sunY, -2]}>
@@ -496,15 +524,15 @@ const SC06: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
       {/* Long horizon path: glowing wedge through the shell (~38x air) */}
       {longOp > 0 && (
         <group>
-          <Beam from={[6.2, -0.6, -2]} to={[-1.2, -0.6, -2]} color={C.sunOrange} radius={0.22} opacity={0.55 * longOp} />
-          <Beam from={[6.2, -0.6, -2]} to={[-1.2, -0.6, -2]} color={C.sunsetRed} radius={0.1} opacity={0.9 * longOp} />
-          {/* Blue rays scatter OUT of the long beam */}
-          <Beam from={[2.5, -0.6, -2]} to={[3.4, 1.6, -2]} color={C.rayBlue} radius={0.055} opacity={0.85 * longOp} />
-          <Beam from={[2.5, -0.6, -2]} to={[3.6, -2.2, -2]} color={C.rayBlue} radius={0.055} opacity={0.85 * longOp} />
-          <Beam from={[0.5, -0.6, -2]} to={[1.2, 1.4, -2]} color={C.rayBlue} radius={0.055} opacity={0.85 * longOp} />
+          <Beam from={[6.2, -0.6, -2]} to={[-1.2, -0.6, -2]} color={C.sunOrange} radius={0.22} opacity={(0.55 + 0.2 * dusk) * longOp} />
+          <Beam from={[6.2, -0.6, -2]} to={[-1.2, -0.6, -2]} color={C.sunsetRed} radius={0.1} opacity={(0.9 + 0.1 * dusk) * longOp} />
+          {/* Blue rays scatter OUT of the long beam, they fade out as dusk falls: blue is gone */}
+          <Beam from={[2.5, -0.6, -2]} to={[3.4, 1.6, -2]} color={C.rayBlue} radius={0.055} opacity={0.85 * longOp * (1 - dusk)} />
+          <Beam from={[2.5, -0.6, -2]} to={[3.6, -2.2, -2]} color={C.rayBlue} radius={0.055} opacity={0.85 * longOp * (1 - dusk)} />
+          <Beam from={[0.5, -0.6, -2]} to={[1.2, 1.4, -2]} color={C.rayBlue} radius={0.055} opacity={0.85 * longOp * (1 - dusk)} />
         </group>
       )}
-      {/* No ground plane: this is a side view from space — the Earth floats
+      {/* No ground plane: this is a side view from space, the Earth floats
           in the sunset sky (the dome gradient is the horizon). A ground
           plane made the planet read as a ball sitting on a table. */}
     </>
@@ -632,7 +660,7 @@ const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
   // Numbers match package §1 exactly: 5,9x; 9,4x; 38x; 1/100; 0,3 nm; 400-700 nm; 1871.
   const LAYERS: { t0: number; t1: number; id: string; text: string; kind: "title" | "pill" | "big" }[] = [
     { t0: A.hook_start, t1: A.hook_end, id: "title-sky", text: "LANGIT BIRU", kind: "title" },
-    { t0: A.hook_mid, t1: A.hook_end, id: "pill-myth", text: "BUKAN LAUT. BUKAN CAT.", kind: "pill" },
+    { t0: A.hook_start, t1: A.hook_end, id: "pill-myth", text: "BUKAN LAUT. BUKAN CAT.", kind: "pill" }, // frame 0: paradox visible in the hook frame (Panel run #1 judge split)
     { t0: A.paradox_w, t1: A.notsun_w, id: "pill-alldir", text: "BIRU KE SEGALA ARAH", kind: "pill" },
     { t0: A.notsun_w, t1: A.evenblue_w, id: "pill-notpoint", text: "BUKAN DARI SATU TITIK", kind: "pill" },
     { t0: A.evenblue_w, t1: A.sunbeam_w, id: "pill-whiteair", text: "CAHAYA PUTIH → UDARA", kind: "pill" },
@@ -640,15 +668,15 @@ const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
     { t0: A.molecule_w, t1: A.scatter_w, id: "pill-mol", text: "MOLEKUL UDARA ~0,3 nm", kind: "pill" },
     { t0: A.scatter_w, t1: A.sunwhite_w, id: "pill-scatter", text: "DIHAMBURKAN, BUKAN DIPANTULKAN", kind: "pill" },
     { t0: A.sunwhite_w, t1: A.iss_w, id: "pill-sunwhite", text: "MATAHARI ITU PUTIH", kind: "pill" },
-    { t0: A.spectrum_w, t1: A.markers_w, id: "pill-range", text: "400 nm — 700 nm", kind: "pill" },
-    { t0: A.markers_w, t1: A.rayleigh_w, id: "pill-markers", text: "BIRU 450 nm — MERAH 700 nm", kind: "pill" },
-    { t0: A.rayleigh_w, t1: A.formula_w, id: "pill-rayleigh", text: "LORD RAYLEIGH — 1871", kind: "pill" },
+    { t0: A.spectrum_w, t1: A.markers_w, id: "pill-range", text: "400 nm - 700 nm", kind: "pill" },
+    { t0: A.markers_w, t1: A.rayleigh_w, id: "pill-markers", text: "BIRU 450 nm - MERAH 700 nm", kind: "pill" },
+    { t0: A.rayleigh_w, t1: A.formula_w, id: "pill-rayleigh", text: "LORD RAYLEIGH · 1871", kind: "pill" },
     { t0: A.formula_w, t1: A.div_w, id: "big-formula", text: "S ∝ 1/λ⁴", kind: "big" },
     { t0: A.div_w, t1: A.pow4_w, id: "big-div", text: "700 ÷ 450 = 1,56", kind: "big" },
     { t0: A.blue59_w, t1: A.redfan_w, id: "big-59", text: "BIRU 5,9× MERAH", kind: "big" },
     { t0: A.redfan_w, t1: A.molescale_w, id: "pill-redstraight", text: "MERAH TERUS LURUS", kind: "pill" },
     { t0: A.molescale_w, t1: A.violet_w, id: "pill-scale", text: "0,3 nm ≪ 450 nm", kind: "pill" },
-    { t0: A.violet_w, t1: A.violet94_w, id: "pill-violet", text: "UNGU 400 nm — 9,4×", kind: "pill" },
+    { t0: A.violet_w, t1: A.violet94_w, id: "pill-violet", text: "UNGU 400 nm: 9,4×", kind: "pill" },
     { t0: A.violet94_w, t1: A.sunviolet_w, id: "pill-whyviolet", text: "KENAPA TIDAK UNGU?", kind: "pill" },
     { t0: A.sunviolet_w, t1: A.eye_w, id: "pill-sunviolet", text: "MATAHARI: UNGU < BIRU", kind: "pill" },
     { t0: A.eye_w, t1: A.ozone_w, id: "pill-eye", text: "MATA: 400 nm ≈ 1/100 × 450 nm", kind: "pill" },
@@ -663,8 +691,8 @@ const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
     { t0: A.marsset_w, t1: A.flip_w, id: "pill-marsset", text: "MATAHARI TERBENAM MARS: BIRU", kind: "pill" },
     { t0: A.flip_w, t1: A.close_w, id: "pill-flip", text: "FISIKA YANG SAMA, PARTIKEL YANG BERBEDA", kind: "pill" },
     { t0: A.close_w, t1: A.formula2_w, id: "pill-close", text: "BUKAN LAUT. BUKAN CAT.", kind: "pill" },
-    { t0: A.formula2_w, t1: A.sub_w, id: "big-formula2", text: "S ∝ 1/λ⁴ — 5,9×", kind: "big" },
-    { t0: A.sub_w, t1: A.end_last, id: "pill-sub", text: "SUBSCRIBE — SATU PARADOKS SETIAP HARI", kind: "pill" },
+    { t0: A.formula2_w, t1: A.sub_w, id: "big-formula2", text: "S ∝ 1/λ⁴ = 5,9×", kind: "big" },
+    { t0: A.sub_w, t1: A.end_last, id: "pill-sub", text: "SUBSCRIBE: SATU PARADOKS SETIAP HARI", kind: "pill" },
     { t0: A.tease_w, t1: A.end_last, id: "pill-tease", text: "BERIKUTNYA: KENAPA LANGIT MENGHITAM DI ATAS", kind: "pill" },
   ];
   const op = (id: string): number => {
