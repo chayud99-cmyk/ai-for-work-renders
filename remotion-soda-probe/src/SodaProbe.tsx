@@ -320,11 +320,13 @@ const Scene: React.FC = () => {
       </mesh>
 
       {/* wooden table — indexed attaches (R3F does not auto-array multiple
-          materials; the last one wins without attach="material-N"). */}
+          materials; the last one wins without attach="material-N").
+          v3: deeper walnut (was #4a2c15) so the transparent glass base
+          reads against the wood instead of melting into it. */}
       <mesh receiveShadow position={[0, -0.3, 0]}>
         <boxGeometry args={[14, 0.6, 14]} />
-        <meshStandardMaterial attach="material-0" color="#4a2c15" roughness={0.85} metalness={0} />
-        <meshStandardMaterial attach="material-1" color="#4a2c15" roughness={0.85} metalness={0} />
+        <meshStandardMaterial attach="material-0" color="#3a2110" roughness={0.85} metalness={0} />
+        <meshStandardMaterial attach="material-1" color="#3a2110" roughness={0.85} metalness={0} />
         <meshStandardMaterial
           attach="material-2"
           map={wood.map}
@@ -334,16 +336,31 @@ const Scene: React.FC = () => {
           bumpScale={0.015}
           metalness={0}
         />
-        <meshStandardMaterial attach="material-3" color="#3a2210" roughness={0.9} metalness={0} />
-        <meshStandardMaterial attach="material-4" color="#4a2c15" roughness={0.85} metalness={0} />
-        <meshStandardMaterial attach="material-5" color="#4a2c15" roughness={0.85} metalness={0} />
+        <meshStandardMaterial attach="material-3" color="#2c1a0c" roughness={0.9} metalness={0} />
+        <meshStandardMaterial attach="material-4" color="#3a2110" roughness={0.85} metalness={0} />
+        <meshStandardMaterial attach="material-5" color="#3a2110" roughness={0.85} metalness={0} />
       </mesh>
 
-      {/* soft contact shadow grounding the glass */}
+      {/* v3: dark slate coaster under the glass — the contrast fix. The
+          glass base sat straight on light wood and its lower edge vanished
+          (Bos 5 Dec 14:36: "gelasnya juga terlalu nyatu ke kayu"). A dark
+          disc under the glass gives the transparent base something dark to
+          read against. Opaque, so no renderOrder/depthWrite worries. The
+          soda group sits +0.05 so the glass bottom rests on the coaster. */}
+      <mesh receiveShadow position={[0, 0.025, 0]}>
+        <cylinderGeometry args={[1.5, 1.52, 0.05, 64]} />
+        <meshStandardMaterial color="#262b30" roughness={0.55} metalness={0.05} />
+      </mesh>
+      <mesh receiveShadow position={[0, 0.008, 0]}>
+        <cylinderGeometry args={[1.56, 1.56, 0.016, 64]} />
+        <meshStandardMaterial color="#1b1f22" roughness={0.6} metalness={0.05} />
+      </mesh>
+
+      {/* soft contact shadow grounding the glass (v3: on the coaster top) */}
       <ContactShadows
-        position={[0, 0.002, 0]}
-        opacity={0.65}
-        scale={6}
+        position={[0, 0.052, 0]}
+        opacity={0.8}
+        scale={5}
         blur={1.8}
         far={2.2}
         resolution={1024}
@@ -351,7 +368,7 @@ const Scene: React.FC = () => {
       />
 
       {/* ---- the soda ---- */}
-      <group>
+      <group position={[0, 0.05, 0]}>
         {/* liquid: amber-brown, transparent standard material (NOT
             transmission — it must appear inside the transmission buffer so
             the glass and transmission bubbles refract amber, not backdrop).
@@ -398,7 +415,7 @@ const Scene: React.FC = () => {
             metalness={0}
             transparent
             side={THREE.DoubleSide}
-            envMapIntensity={1.2}
+            envMapIntensity={1.5}
             specularIntensity={1.0}
             depthWrite={false}
           />
@@ -421,6 +438,16 @@ const Scene: React.FC = () => {
         <mesh position={[0, GLASS_H, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[GLASS_R, 0.022, 10, 64]} />
           <meshStandardMaterial color="#e8f2ff" transparent opacity={0.3} roughness={0.05} metalness={0} envMapIntensity={1.6} depthWrite={false} />
+        </mesh>
+        {/* v3: base-edge highlight — a bright ring at the glass bottom
+            corner so the base reads as a separate object against the dark
+            coaster (the v2 failure: the lower edge disappeared into the
+            wood). Same trick as the rim torus, at the bottom. r2: thinner
+            + fainter + lower (true bottom corner) — r1's 0.02/0.6 ring at
+            the liquid-bottom line read as a painted white halo. */}
+        <mesh position={[0, 0.03, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4}>
+          <torusGeometry args={[GLASS_R * 0.97, 0.012, 10, 64]} />
+          <meshStandardMaterial color="#d8e8f8" transparent opacity={0.32} roughness={0.05} metalness={0} envMapIntensity={1.2} depthWrite={false} />
         </mesh>
 
         {/* rising bubbles — one shared sphere geometry, per-bubble scale.
