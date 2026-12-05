@@ -284,10 +284,16 @@ const SC01: React.FC<{ t: number; A: Anch }> = ({ t, A }) => {
   // beam + flare alone are white-on-pale and too weak to register as a
   // beat, the dark ground is the only high-contrast surface in SC-01.
   const light = clamp01((t - A.hook_mid) / 1.5);
+  // BEAT FIX (v3 gate: 13-interval run at ~17-34s, idx 17 sits at 1.99, one
+  // hundredth under the bar). At notsun_w the narration says the blue is
+  // NOT just around the Sun, it is everywhere, so the sky itself deepens
+  // toward blue as the idea lands: the blue spreads across the whole sky.
+  const blueSpread = clamp01((t - A.notsun_w) / 1.5);
+  const skyHor = lerpHex("#BFE3FF", "#8FB8E8", blueSpread);
   return (
     <>
       <fog attach="fog" args={[C.sky, 18, 40]} />
-      <SkyDome top={C.skyDeep} horizon="#BFE3FF" />
+      <SkyDome top={C.skyDeep} horizon={skyHor} />
       {/* Sun disc high (z=-3: same plane as the beam, so the beam visibly
           starts at the Sun's edge instead of floating detached). */}
       <mesh position={[4.5, 3.6, -3]}>
