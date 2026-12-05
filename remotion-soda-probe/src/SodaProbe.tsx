@@ -38,6 +38,25 @@ const ss = (x: number) => {
 };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+// ------------------------------------------------- living surface (Rule 14) ---
+// The v3 probe's surface is a flat disc + a flat meniscus band — the exact
+// tempelan defect the Bos flagged on LF02's sea (5 Dec 16:13). The living
+// surface displaces a segmented disc with two travelling sine waves and
+// recomputes the normals analytically, so the specular highlight moves with
+// the waves (displacing vertices alone leaves flat normals and the surface
+// still reads as a photograph). The same formula lives in JS (waveHeight)
+// so the foam rides the waves instead of floating above the troughs.
+// Local coords: the disc is a PlaneGeometry rotated -PI/2 about X, so local
+// x = world x, local y = -world z. waveHeight(wx, wz, t) maps accordingly.
+const WAVE_AMP = 0.016;
+function waveHeight(wx: number, wz: number, t: number): number {
+  const x = wx;
+  const y = -wz;
+  const w1 = Math.sin(x * 4.0 + t * 1.9) * Math.sin(y * 3.0 + t * 1.3);
+  const w2 = 0.6 * Math.sin(x * 7.0 - t * 2.6 + y * 5.0);
+  return WAVE_AMP * (w1 + w2);
+}
+
 // Deterministic PRNG (same mulberry32 as the sample).
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -271,27 +290,125 @@ const transmissionBubbleMaterial = new THREE.MeshPhysicalMaterial({
   attenuationDistance: 1.5,
 });
 
-const CameraRig: React.FC<{ t: number }> = ({ t }) => {
+// ------------------------------------------------- living-surface materials --
+// meshStandardMaterial + onBeforeCompile vertex-wave injection. The
+// displacement is along local +Z (the disc normal); after the -PI/2
+// X-rotation that is world +Y. Normals are recomputed analytically from the
+// wave derivatives and objectNormal is overridden after <beginnormal_vertex>
+// — without this the specular stays frozen and the waves read as a wobbling
+// silhouette only. uTime is a shared {value} ref, updated every frame by
+// the Scene (Remotion re-renders the component per frame).
+function makeLivingSurfaceMaterial(uTime: { value: number }): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    color: "#8a4d12",
+    transparent: true,
+    opacity: 0.7,
+    roughness: 0.05,
+    metalness: 0,
+    envMapIntensity: 1.1,
+    depthWrite: false,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uTime;
+    shader.vertexShader = ("uniform float uTime;\nvarying vec2 vSurfXY;\n" + shader.vertexShader)
+      .replace(
+        "#include <common>",
+        `#include <common>
+         float waveH(vec2 p, float t) {
+           float w1 = sin(p.x * 4.0 + t * 1.9) * sin(p.y * 3.0 + t * 1.3);
+           float w2 = 0.6 * sin(p.x * 7.0 - t * 2.6 + p.y * 5.0);
+           return ${WAVE_AMP.toFixed(3)} * (w1 + w2);
+         }`,
+      )
+      .replace(
+        "#include <beginnormal_vertex>",
+        `#include <beginnormal_vertex>
+         {
+           vec2 p = position.xy;
+           float t = uTime;
+           float dhdx = ${WAVE_AMP.toFixed(3)} * (4.0 * cos(p.x * 4.0 + t * 1.9) * sin(p.y * 3.0 + t * 1.3) + 0.6 * 7.0 * cos(p.x * 7.0 - t * 2.6 + p.y * 5.0));
+           float dhdy = ${WAVE_AMP.toFixed(3)} * (3.0 * sin(p.x * 4.0 + t * 1.9) * cos(p.y * 3.0 + t * 1.3) + 0.6 * 5.0 * cos(p.x * 7.0 - t * 2.6 + p.y * 5.0));
+           objectNormal = normalize(vec3(-dhdx, -dhdy, 1.0));
+         }`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+         vSurfXY = position.xy;
+         transformed.z += waveH(position.xy, uTime);`,
+      );
+    shader.fragmentShader = ("varying vec2 vSurfXY;\n" + shader.fragmentShader).replace(
+      "#include <clipping_planes_fragment>",
+      `#include <clipping_planes_fragment>
+       if (length(vSurfXY) > 0.98) discard;`,
+    );
+  };
+  return mat;
+}
+
+// Meniscus: the torus undulates around the ring (angle sines), amplitude
+// matched to the surface rim (±0.026) so the ring stays glued to the
+// surface edge instead of floating as a flat band.
+function makeLivingMeniscusMaterial(uTime: { value: number }): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    color: "#c07f2e",
+    transparent: true,
+    opacity: 0.65,
+    roughness: 0.1,
+    metalness: 0,
+    depthWrite: false,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uTime;
+    shader.vertexShader = ("uniform float uTime;\n" + shader.vertexShader).replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+       {
+         float ang = atan(position.y, position.x);
+         transformed.z += 0.018 * sin(ang * 3.0 + uTime * 2.2) + 0.008 * sin(ang * 7.0 - uTime * 3.1);
+       }`,
+    );
+  };
+  return mat;
+}
+
+const CameraRig: React.FC<{ t: number; dur: number; living: boolean }> = ({ t, dur, living }) => {
   const camera = useThree((s) => s.camera);
-  // Slow dolly-in only, no zoom float.
-  const k = ss(t / 5);
-  camera.position.set(0.25 - 0.1 * k, 2.3 - 0.1 * k, 8.2 - 0.5 * k);
+  // Slow dolly-in, no zoom float. Non-living keeps the EXACT v3 numbers
+  // (0.1 drift, 5s) so the 5s probe still renders identically; living gets
+  // a slightly longer drift + a gentle lateral sway so the frame is never
+  // static over 10s. Living camera sits +0.5 higher (round-1 lesson): at
+  // y=2.3 the camera is BELOW the liquid surface (y=2.35) so the surface
+  // disc is seen edge-on and the waves are invisible except at the rim.
+  // At y~2.8 the view looks ~11 deg down onto the surface, so the disc,
+  // its travelling specular, and the undulating meniscus are all visible.
+  const k = ss(t / dur);
+  const drift = living ? 0.12 : 0.1;
+  const sway = living ? 0.05 * Math.sin(t * 0.45) : 0;
+  const yBase = living ? 2.8 : 2.3;
+  camera.position.set(0.25 - drift * k + sway, yBase - 0.1 * k, 8.2 - 0.5 * k);
   camera.lookAt(0, 1.25, 0);
   return null;
 };
 
-const Scene: React.FC = () => {
+const Scene: React.FC<{ living: boolean }> = ({ living }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
   const wood = woodTextures();
   const backdrop = React.useMemo(() => kitchenBackdropTexture(), []);
+  // Shared time ref for the wave shaders (living only; created always so
+  // hooks stay unconditional — the materials are only used when living).
+  const uTime = React.useMemo(() => ({ value: 0 }), []);
+  const livingSurfaceMat = React.useMemo(() => makeLivingSurfaceMaterial(uTime), [uTime]);
+  const livingMeniscusMat = React.useMemo(() => makeLivingMeniscusMaterial(uTime), [uTime]);
+  uTime.value = t;
   const bubbleMat = {
     transmission: transmissionBubbleMaterial,
     fresnel: fresnelBubbleMaterial,
   }[BUBBLE_TECH]; // record lookup, not a comparison: tsc narrows the const literal and flags `=== "transmission"` as TS2367
   return (
     <>
-      <CameraRig t={t} />
+      <CameraRig t={t} dur={living ? 10 : 5} living={living} />
       {/* key light: warm, casts the shadow */}
       <directionalLight
         position={[4, 6, 3]}
@@ -391,16 +508,34 @@ const Scene: React.FC = () => {
             depthWrite={false}
           />
         </mesh>
-        {/* liquid top surface (slightly darker, glossy) */}
-        <mesh position={[0, LIQ_TOP, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
-          <circleGeometry args={[LIQ_R, 64]} />
-          <meshStandardMaterial color="#8a4d12" transparent opacity={0.7} roughness={0.05} metalness={0} envMapIntensity={1.1} depthWrite={false} />
-        </mesh>
-        {/* meniscus ring where the liquid meets the glass */}
-        <mesh position={[0, LIQ_TOP + 0.015, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4}>
-          <torusGeometry args={[LIQ_R - 0.02, 0.035, 10, 64]} />
-          <meshStandardMaterial color="#c07f2e" transparent opacity={0.65} roughness={0.1} metalness={0} depthWrite={false} />
-        </mesh>
+        {/* liquid top surface: LIVING when living=true — a 48x48 segmented
+            disc displaced by two travelling sine waves (vertex shader) with
+            analytic normals, so the specular moves with the waves; the disc
+            is cut circular in the fragment shader (discard outside r=0.98).
+            The v3 flat circle is kept for the 5s probe (living=false). */}
+        {living ? (
+          <mesh position={[0, LIQ_TOP, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4} material={livingSurfaceMat}>
+            <planeGeometry args={[LIQ_R * 2, LIQ_R * 2, 48, 48]} />
+          </mesh>
+        ) : (
+          <mesh position={[0, LIQ_TOP, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
+            <circleGeometry args={[LIQ_R, 64]} />
+            <meshStandardMaterial color="#8a4d12" transparent opacity={0.7} roughness={0.05} metalness={0} envMapIntensity={1.1} depthWrite={false} />
+          </mesh>
+        )}
+        {/* meniscus ring where the liquid meets the glass: LIVING undulates
+            around the ring (angle sines, ±0.026 — matched to the surface rim)
+            instead of sitting as a flat band. */}
+        {living ? (
+          <mesh position={[0, LIQ_TOP + 0.015, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4} material={livingMeniscusMat}>
+            <torusGeometry args={[LIQ_R - 0.02, 0.035, 10, 64]} />
+          </mesh>
+        ) : (
+          <mesh position={[0, LIQ_TOP + 0.015, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4}>
+            <torusGeometry args={[LIQ_R - 0.02, 0.035, 10, 64]} />
+            <meshStandardMaterial color="#c07f2e" transparent opacity={0.65} roughness={0.1} metalness={0} depthWrite={false} />
+          </mesh>
+        )}
 
         {/* glass wall: transmission, thin, ior 1.5. depthWrite FALSE — see
             the liquid comment: the front wall must not depth-kill the
@@ -461,9 +596,11 @@ const Scene: React.FC = () => {
           );
         })}
 
-        {/* foam cluster at the surface: tiny bubbles bobbing on the liquid */}
+        {/* foam cluster at the surface: tiny bubbles bobbing on the liquid.
+            Living: foam rides the surface waves (waveHeight at its x/z) so
+            it never floats above a wave trough. */}
         {FOAM.map((f, i) => {
-          const bob = 0.012 * Math.sin(t * 3.1 + f.phase);
+          const bob = 0.012 * Math.sin(t * 3.1 + f.phase) + (living ? waveHeight(f.x, f.z, t) : 0);
           return (
             <mesh
               key={`f${i}`}
@@ -481,7 +618,7 @@ const Scene: React.FC = () => {
   );
 };
 
-export const SodaProbe: React.FC = () => {
+export const SodaProbe: React.FC<{ living?: boolean }> = ({ living = false }) => {
   const { width, height } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: "#e8cfa0" }}>
@@ -495,7 +632,7 @@ export const SodaProbe: React.FC = () => {
         style={{ backgroundColor: "#e8cfa0" }}
         onCreated={setupEnv}
       >
-        <Scene />
+        <Scene living={living} />
       </ThreeCanvas>
       {/* photographic vignette (CSS gradient, not an image) */}
       <div
@@ -510,3 +647,9 @@ export const SodaProbe: React.FC = () => {
     </AbsoluteFill>
   );
 };
+
+// 10s "living liquid" sample (Rule 14 proof, Bos order 5 Dec 16:18):
+// same glass/bubbles/coaster as the 5s probe, but the liquid surface and
+// meniscus are alive (vertex waves + analytic normals) and the camera
+// drifts for the full 10s. 240 frames.
+export const LivingLiquid: React.FC = () => <SodaProbe living />;
