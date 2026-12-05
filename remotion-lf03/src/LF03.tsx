@@ -19,6 +19,7 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
+import { useThree } from "@react-three/fiber";
 import { C, FONT_S, FPS, LF03Props, REQUIRED, guard } from "./timeline";
 
 // ---------- helpers ----------
@@ -75,9 +76,15 @@ const Cloud: React.FC<{ p: V3; s?: number; speed?: number; t: number; seed?: num
   const y = p[1] + Math.sin(t * 0.5 + seed * 2) * 0.12;
   return (
     <group position={[x, y, p[2]]}>
-      {[0, 1, 2, 3].map((i) => (
-        <mesh key={i} position={[(i - 1.5) * 0.9 * s, (rnd(seed + i) - 0.5) * 0.35 * s, 0]}>
-          <sphereGeometry args={[0.75 * s * (0.7 + rnd(seed + i * 5) * 0.6), 12, 10]} />
+      {[
+        { dx: -1.3, dy: 0, r: 0.8 },
+        { dx: -0.65, dy: 0.35, r: 0.95 },
+        { dx: 0, dy: 0.1, r: 1.0 },
+        { dx: 0.65, dy: 0.4, r: 0.9 },
+        { dx: 1.3, dy: 0.05, r: 0.75 },
+      ].map((c, i) => (
+        <mesh key={i} position={[c.dx * s, c.dy * s, 0]}>
+          <sphereGeometry args={[c.r * s, 12, 10]} />
           <meshStandardMaterial color={C.cloudWhite} roughness={1} metalness={0} transparent opacity={0.92} />
         </mesh>
       ))}
@@ -130,7 +137,7 @@ const Earth: React.FC<{ p: V3; r: number; t: number }> = ({ p, r, t }) => (
     ))}
     <mesh>
       <sphereGeometry args={[r * 1.05, 48, 32]} />
-      <meshBasicMaterial color={C.atmosphere} transparent opacity={0.18} side={2} />
+      <meshBasicMaterial color={C.atmosphere} transparent opacity={0.3} side={2} />
     </mesh>
   </group>
 );
@@ -149,8 +156,8 @@ const Mountain: React.FC<{ t: number }> = ({ t }) => {
   ];
   return (
     <group>
-      <mesh position={[0, -3.4, -3]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[30, 12]} />
+      <mesh position={[0, -3.4, -6]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[60, 24]} />
         <meshStandardMaterial color={C.ground} roughness={1} metalness={0} />
       </mesh>
       {peaks.map((pk, i) => (
@@ -174,10 +181,10 @@ const Mountain: React.FC<{ t: number }> = ({ t }) => {
 const Airplane: React.FC<{ t: number; x0: number }> = ({ t, x0 }) => {
   // Commercial jet: white tube, blue stripe, swept wings, tail fin,
   // window dots, twin engines. Flies left-to-right with a gentle bob.
-  const x = x0 + t * 0.55;
+  const x = x0 + t * 0.12;  // stays in frame for the whole 61 s scene
   const y = 0.6 + Math.sin(t * 0.8) * 0.12;
   return (
-    <group position={[x, y, 0]} rotation={[0, 0, 0.04]}>
+    <group position={[x, y, 0]} rotation={[0, 0.45, 0.04]}>  {/* 3/4 view: wings visible, not edge-on */}
       {/* fuselage */}
       <mesh rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[0.55, 0.55, 5.2, 24]} />
@@ -192,9 +199,9 @@ const Airplane: React.FC<{ t: number; x0: number }> = ({ t, x0 }) => {
         <coneGeometry args={[0.5, 0.9, 24]} />
         <meshStandardMaterial color={C.planeWhite} roughness={0.35} metalness={0.25} />
       </mesh>
-      {/* blue stripe */}
-      <mesh position={[0, 0.05, 0.52]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.56, 0.56, 4.6, 24, 1, true, 0, Math.PI]} />
+      {/* blue cheatline: thin box on the near side, not a half-cylinder slab */}
+      <mesh position={[0, 0.12, 0.54]}>
+        <boxGeometry args={[4.4, 0.16, 0.04]} />
         <meshStandardMaterial color={C.planeBlue} roughness={0.4} metalness={0.2} />
       </mesh>
       {/* wings: swept back, flattened boxes */}
@@ -273,8 +280,8 @@ const ISS: React.FC<{ t: number }> = ({ t }) => {
       {/* solar wings */}
       {[-1, 1].map((s) => (
         <mesh key={s} position={[s * 2.9, 0, 0]}>
-          <boxGeometry args={[3.2, 0.06, 1.7]} />
-          <meshStandardMaterial color={C.panelBlue} roughness={0.3} metalness={0.5} />
+          <boxGeometry args={[3.2, 0.12, 1.7]} />
+          <meshStandardMaterial color={C.panelBlue} roughness={0.3} metalness={0.5} emissive="#1B3A6B" emissiveIntensity={0.6} />
         </mesh>
       ))}
       {/* modules */}
@@ -367,7 +374,7 @@ const PressureColumn: React.FC<{ t: number; a: Record<string, number> }> = ({ t,
         <meshBasicMaterial color={C.amber} transparent opacity={0.25} />
       </mesh>
       {/* ground: Earth disc at the bottom */}
-      <Earth p={[0, -5.6, -3]} r={2.4} t={t} />
+      <Earth p={[0, -5.2, -3]} r={2.8} t={t} />
     </group>
   );
 };
@@ -382,29 +389,28 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
     return (
       <>
         <SkyDome top={skyTop} horizon={skyHor} />
-        <mesh position={[6.5, 3.2, -18]}>
+        <mesh position={[4.0, 4.5, -18]}>
           <sphereGeometry args={[1.1, 24, 18]} />
           <meshBasicMaterial color={C.sunWhite} />
         </mesh>
-        <mesh position={[6.5, 3.2, -18]}>
+        <mesh position={[4.0, 4.5, -18]} scale={1 + 0.6 * win(t, a.hook_mid, a.hook_mid + 2.5)}>
           <sphereGeometry args={[1.5, 24, 18]} />
           <meshBasicMaterial color={C.sunWhite} transparent opacity={0.25} />
         </mesh>
-        {/* sun beams rush out at hook_mid */}
-        {[0, 1, 2, 3].map((i) => (
-          <Beam key={i} p={[6.5 + Math.cos(i * 1.7) * 1.6, 3.2 + Math.sin(i * 1.7) * 1.6, -17]} opacity={0.35 * win(t, a.hook_mid, a.hook_mid + 2.5)} rotZ={i * 1.7} len={3.2} />
-        ))}
-        <mesh position={[0, -3.6, -3]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[40, 14]} />
+        {/* sun glow pulses at hook_mid instead of beam boxes (the boxes
+            rendered as a dark square frame even at opacity 0) */}
+        <fog attach="fog" args={[lerpHex(C.sky, C.skyDeep, rise * 0.5), 18, 60]} />
+        <mesh position={[0, -3.6, -6]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[60, 24]} />
           <meshStandardMaterial color={C.ground} roughness={1} metalness={0} />
         </mesh>
-        <mesh position={[0, -3.55, -9]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[40, 4]} />
+        <mesh position={[0, -3.55, -12]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[60, 6]} />
           <meshStandardMaterial color={C.sea} roughness={0.4} metalness={0.1} />
         </mesh>
         <Cloud p={[-5, 2.2, -4]} s={1.3} t={t} seed={5} />
         <Cloud p={[2, 1.4, -6]} s={1.0} t={t} seed={9} />
-        <Cloud p={[7, 2.8, -8]} s={1.4} t={t} seed={13} />
+        <Cloud p={[8.5, 0.8, -6]} s={1.4} t={t} seed={13} />
         <MoleculeField count={42} seed={21} area={[14, 0, 6]} yRange={[-2.5, 3]} t={t} />
       </>
     );
@@ -412,6 +418,7 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
   if (sc === 2) {
     return (
       <>
+        <fog attach="fog" args={[C.skyDeep, 18, 60]} />
         <SkyDome top={C.night} horizon={C.skyDeep} />
         <Stars count={40} seed={31} minY={1} />
         <PressureColumn t={t} a={a} />
@@ -422,6 +429,7 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
     const dark = interpolate(t, [a.everest_w, a.thin3_w], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
     return (
       <>
+        <fog attach="fog" args={[C.skyViolet, 18, 60]} />
         <SkyDome top={lerpHex(C.skyDeep, C.skyViolet, dark)} horizon={lerpHex(C.skyLight, C.skyDeep, dark)} />
         <Stars count={60} seed={41} minY={2} />
         <Mountain t={t} />
@@ -433,9 +441,10 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
     const dark = interpolate(t, [a.plane_w, a.tropo_w], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
     return (
       <>
+        <fog attach="fog" args={[C.night, 18, 60]} />
         <SkyDome top={lerpHex(C.skyViolet, C.night, dark)} horizon={lerpHex(C.skyDeep, C.skyViolet, dark)} />
         <Stars count={90} seed={71} minY={1.5} />
-        <Airplane t={t - a.plane_w} x0={-7} />
+        <Airplane t={t - a.plane_w} x0={-5} />
         <Cloud p={[-4, -1.8, -3]} s={1.4} t={t} seed={17} />
         <Cloud p={[3, -2.2, -5]} s={1.2} t={t} seed={19} />
         <Cloud p={[8, -1.5, -4]} s={1.0} t={t} seed={29} />
@@ -446,6 +455,7 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
   if (sc === 5) {
     return (
       <>
+        <fog attach="fog" args={[C.space, 20, 80]} />
         <SkyDome top={C.space} horizon={C.skyViolet} />
         <Stars count={180} seed={91} minY={-2} />
         <Earth p={[0, -11.5, -6]} r={8} t={t} />
@@ -459,6 +469,7 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
     const para = interpolate(t, [a.para_w, a.para_w + 1.2], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
     return (
       <>
+        <fog attach="fog" args={[C.space, 20, 80]} />
         <SkyDome top={C.space} horizon={C.night} />
         <Stars count={200} seed={111} minY={-2} />
         <Earth p={[0, -12, -7]} r={8.5} t={t} />
@@ -484,6 +495,7 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
     const issO = win(t, a.iss_w, a.recap_w);
     return (
       <>
+        <fog attach="fog" args={[C.space, 20, 80]} />
         <SkyDome top={C.space} horizon={C.night} />
         <Stars count={220} seed={131} minY={-2} />
         <Earth p={[0, -12.5, -7]} r={9} t={t} />
@@ -504,42 +516,49 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
   // SC-08: back home, same bright sky as the hook.
   return (
     <>
+      <fog attach="fog" args={[C.sky, 18, 60]} />
       <SkyDome top={C.sky} horizon="#BFE3FF" />
-      <mesh position={[6.5, 3.2, -18]}>
+      <mesh position={[4.0, 4.5, -18]}>
         <sphereGeometry args={[1.1, 24, 18]} />
         <meshBasicMaterial color={C.sunWhite} />
       </mesh>
-      <mesh position={[0, -3.6, -3]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[40, 14]} />
+      <mesh position={[0, -3.6, -6]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[60, 24]} />
         <meshStandardMaterial color={C.ground} roughness={1} metalness={0} />
       </mesh>
-      <mesh position={[0, -3.55, -9]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[40, 4]} />
+      <mesh position={[0, -3.55, -12]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[60, 6]} />
         <meshStandardMaterial color={C.sea} roughness={0.4} metalness={0.1} />
       </mesh>
       <Cloud p={[-5, 2.2, -4]} s={1.3} t={t} seed={5} />
       <Cloud p={[2, 1.4, -6]} s={1.0} t={t} seed={9} />
+      <Cloud p={[8.5, 0.8, -6]} s={1.4} t={t} seed={13} />
       <MoleculeField count={42} seed={21} area={[14, 0, 6]} yRange={[-2.5, 3]} t={t} />
     </>
   );
 };
 
-const CameraRig: React.FC<{ t: number; a: Record<string, number>; children: React.ReactNode }> = ({ t, a, children }) => {
+const Rig: React.FC<{ t: number; a: Record<string, number> }> = ({ t, a }) => {
+  const camera = useThree((s) => s.camera);
   const keys = [0, a.bab2_w, a.everest_w, a.plane_w, a.armstrong_w, a.baum_w, a.karman_w, a.recap_w, a.end_last];
   const angle = interpolate(t, keys, [0, 0.35, -0.3, 0.3, -0.25, 0.35, -0.3, 0.2, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const dist = interpolate(t, keys, [13, 12.5, 13.5, 13, 14, 13.5, 14.5, 13, 13], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const y = interpolate(t, keys, [0.2, 0.6, 0.3, 0.7, 0.5, 0.4, 0.6, 0.2, 0.2], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  return (
-    <ThreeCanvas linear width={1920} height={1080} gl={{ antialias: true }} camera={{ fov: 50, near: 0.1, far: 220, position: [Math.sin(angle) * dist, y, Math.cos(angle) * dist] }}>
-      <ambientLight intensity={0.55} />
-      <directionalLight position={[6, 8, 5]} intensity={1.9} castShadow />
-      <directionalLight position={[-6, 3, -4]} intensity={0.6} color="#BFD8FF" />
-      <directionalLight position={[0, 2, 8]} intensity={0.5} color="#FFE0B0" />
-      <fog attach="fog" args={[C.night, 30, 90]} />
-      {children}
-    </ThreeCanvas>
-  );
+  camera.position.set(Math.sin(angle) * dist, y, Math.cos(angle) * dist);
+  camera.lookAt(0, 0.4, 0);
+  return null;
 };
+
+const CameraRig: React.FC<{ t: number; a: Record<string, number>; children: React.ReactNode }> = ({ t, a, children }) => (
+  <ThreeCanvas width={1920} height={1080} shadows dpr={1} gl={{ antialias: true }} camera={{ fov: 40, near: 0.1, far: 80, position: [0, 0.2, 13] }}>
+    <ambientLight intensity={0.55} />
+    <directionalLight position={[6, 8, 5]} intensity={1.9} castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} shadow-camera-left={-8} shadow-camera-right={8} shadow-camera-top={8} shadow-camera-bottom={-8} />
+    <directionalLight position={[-6, 3, -4]} intensity={0.6} color="#BFD8FF" />
+    <directionalLight position={[0, 2, 8]} intensity={0.5} color="#FFE0B0" />
+    <Rig t={t} a={a} />
+    {children}
+  </ThreeCanvas>
+);
 
 // ---------- HTML overlay labels (NOT in the 3D canvas) ----------
 const labelStyle = (op: number, size = 40, color = C.ink, bg = C.pillWhite, top = 660, left = 960): React.CSSProperties => ({
@@ -588,7 +607,7 @@ const Labels: React.FC<{ t: number; a: Record<string, number> }> = ({ t, a }) =>
       {/* pressure bar, SC-02 left side */}
       <div style={{ position: "absolute", top: 300, left: 140, opacity: barOp, fontFamily: FONT_S }}>
         <div style={{ color: C.pillWhite, fontSize: 28, fontWeight: 800, textShadow: "0 2px 10px rgba(0,0,0,0.6)", marginBottom: 10 }}>TEKANAN UDARA</div>
-        <div style={{ width: 56, height: 300, background: "rgba(255,255,255,0.25)", borderRadius: 28, overflow: "hidden" }}>
+        <div style={{ width: 56, height: 300, background: "rgba(255,255,255,0.25)", borderRadius: 28, overflow: "hidden", position: "relative" }}>
           <div style={{ width: 56, height: `${pct * 3}px`, background: C.amber, position: "absolute", bottom: 0 }} />
         </div>
         <div style={{ color: C.amber, fontSize: 40, fontWeight: 900, marginTop: 12 }}>{Math.round(pct)}%</div>

@@ -30,7 +30,7 @@ export const C = {
   rocketWhite: "#F2F2F2",
   flame: "#FF8C1A",
   issSilver: "#C0C8D0",
-  panelBlue: "#1B3A6B",
+  panelBlue: "#3A6FD8",  // brightened: #1B3A6B was invisible against black space
   ground: "#2E5E3A",
   sea: "#1B6FA8",
   ink: "#10202E",
