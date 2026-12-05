@@ -51,7 +51,19 @@ import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
-import { CatmullRomCurve3, ExtrudeGeometry, Shape, TubeGeometry, Vector3 } from "three";
+import {
+  BufferGeometry,
+  CatmullRomCurve3,
+  Color,
+  DataTexture,
+  DoubleSide,
+  ExtrudeGeometry,
+  Float32BufferAttribute,
+  RepeatWrapping,
+  Shape,
+  SRGBColorSpace,
+  Vector3,
+} from "three";
 import { C, FPS, H, W, guard, type P20Props, type Timeline } from "./timeline";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -84,6 +96,225 @@ const rnd = (i: number): number => {
   return x - Math.floor(x);
 };
 
+// ---- Procedural textures (module level, pure JS — no DOM, no assets) ----
+// SOFT_SHADOW_TEX: radial falloff with a flat plateau (r < 0.45) and a
+// smoothstep falloff to EXACTLY 0 at r = 1 — a TRUE soft blob. Round 4:
+// the old nested-circle blobs each had a hard circular rim, and the
+// inner rim (opacity 0.32) plus the spine's real cast shadow read as
+// the hard black slit inside the soft pool. Used as alphaMap (the GREEN
+// channel is the alpha) on flat planes — no hard edge at any radius.
+const SOFT_SHADOW_TEX = (() => {
+  const S = 256;
+  const data = new Uint8Array(S * S * 4);
+  for (let j = 0; j < S; j++) {
+    for (let i = 0; i < S; i++) {
+      const dx = ((i + 0.5) / S) * 2 - 1;
+      const dy = ((j + 0.5) / S) * 2 - 1;
+      const r = Math.min(1, Math.sqrt(dx * dx + dy * dy));
+      const s = Math.min(1, Math.max(0, (r - 0.45) / 0.55));
+      const a = 1 - s * s * (3 - 2 * s); // smoothstep falloff, 1 -> 0, zero at rim
+      const k = (j * S + i) * 4;
+      data[k] = 255;
+      data[k + 1] = Math.round(a * 255); // alphaMap reads the GREEN channel
+      data[k + 2] = 255;
+      data[k + 3] = 255;
+    }
+  }
+  const tex = new DataTexture(data, S, S);
+  tex.needsUpdate = true;
+  return tex;
+})();
+
+// WOOD_TEX: procedural laminate/wood tabletop — 5 planks per tile, long
+// grain streaks along x, per-plank tone, fine speckle. Round 4 (Bos
+// lesson 5 Dec 10:38 — educational content NEVER sits on a flat void):
+// the table must read as a real surface, not a flat brown fill.
+// Repeat 4x4 over the 26-unit table => planks ~1.3 world units wide.
+const WOOD_TEX = (() => {
+  const W = 512;
+  const H = 512;
+  const data = new Uint8Array(W * H * 4);
+  const hash = (x: number, y: number): number => {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const vnoise = (x: number, y: number): number => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const xf = x - xi;
+    const yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf);
+    const v = yf * yf * (3 - 2 * yf);
+    const a = hash(xi, yi);
+    const b = hash(xi + 1, yi);
+    const c = hash(xi, yi + 1);
+    const d = hash(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const u = i / W;
+      const v = j / H;
+      const plank = Math.floor(v * 5);
+      const pv = v * 5 - plank; // position inside the plank, 0..1
+      const tone = 0.88 + hash(plank, 7) * 0.24;
+      // Long grain: SPARSE soft streaks along x, wandering slowly and
+      // fading in/out along their length — never dense ruler-straight
+      // stripes (v4 first pass at v*230 / 0.16 dark read as corrugated
+      // cardboard). ~11 streaks per tile, ~0.6 world units apart.
+      const wander = (vnoise(u * 2.5, plank * 3.1) - 0.5) * 14;
+      const phase = v * 70 + wander + (vnoise(u * 6, v * 30) - 0.5) * 6;
+      const g = 0.5 + 0.5 * Math.sin(phase);
+      const fade = 0.35 + 0.65 * vnoise(u * 3, plank * 5.7); // streaks fade along x
+      const grainDark = 0.07 * Math.pow(1 - g, 2) * fade;
+      const speck = (vnoise(u * 45, v * 45) - 0.5) * 0.12;
+      // Plank seam: a soft dark line + faint light line at each boundary.
+      const seam = pv < 0.008 ? 0.88 : pv < 0.016 ? 1.05 : 1;
+      const f = tone * (1 - grainDark + speck) * seam;
+      const k = (j * W + i) * 4;
+      data[k] = Math.min(255, Math.max(0, Math.round(107 * f)));
+      data[k + 1] = Math.min(255, Math.max(0, Math.round(74 * f)));
+      data[k + 2] = Math.min(255, Math.max(0, Math.round(47 * f)));
+      data[k + 3] = 255;
+    }
+  }
+  const tex = new DataTexture(data, W, H);
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = RepeatWrapping;
+  tex.repeat.set(4, 4);
+  tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+})();
+
+// WALL_TEX: warm gradient backdrop — a soft-lit wall behind the table,
+// lighter warm band just above the horizon fading to dark at the top,
+// plus a faint radial glow behind the subject and fine speckle so it
+// never reads as a flat fill. The wall plane sits at z=-6.5; its base
+// seam with the table IS the horizon line. Same Bos lesson as WOOD_TEX:
+// the space above the table must have depth, never an empty void.
+// DataTexture rows: j=0 is v=0 = the BOTTOM of the wall.
+const WALL_TEX = (() => {
+  const W = 256;
+  const H = 256;
+  const data = new Uint8Array(W * H * 4);
+  const stops: [number, [number, number, number]][] = [
+    [0.0, [110, 74, 44]],
+    [0.22, [142, 98, 58]],
+    [0.5, [96, 62, 34]],
+    [1.0, [46, 28, 14]],
+  ];
+  const sample = (v: number): [number, number, number] => {
+    for (let s = 0; s < stops.length - 1; s++) {
+      const [v0, c0] = stops[s];
+      const [v1, c1] = stops[s + 1];
+      if (v <= v1) {
+        const p = (v - v0) / (v1 - v0);
+        return [c0[0] + (c1[0] - c0[0]) * p, c0[1] + (c1[1] - c0[1]) * p, c0[2] + (c1[2] - c0[2]) * p];
+      }
+    }
+    return stops[stops.length - 1][1];
+  };
+  const hash = (x: number, y: number): number => {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const u = i / W;
+      const v = j / H;
+      const [r, g, b] = sample(v);
+      // Faint warm glow centred just above the horizon, behind the subject.
+      const du = u - 0.5;
+      const dv = v - 0.25;
+      const glow = 1 + 0.14 * Math.exp(-(du * du + dv * dv) / 0.1);
+      const speck = 1 + (hash(i, j) - 0.5) * 0.08;
+      const f = glow * speck;
+      const k = (j * W + i) * 4;
+      data[k] = Math.min(255, Math.max(0, Math.round(r * f)));
+      data[k + 1] = Math.min(255, Math.max(0, Math.round(g * f)));
+      data[k + 2] = Math.min(255, Math.max(0, Math.round(b * f)));
+      data[k + 3] = 255;
+    }
+  }
+  const tex = new DataTexture(data, W, H);
+  tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+})();
+
+// ---- Tapered strand geometry (round 4): TubeGeometry has a CONSTANT
+// radius, so every hair ended in a flat blunt disc — at close-up the
+// lock read as chopped sticks / dry spaghetti with pale-tan cut ends.
+// A real hair tapers to a fine, darker tip. This sweeps a ring along a
+// CatmullRom curve with radius 1.0x mid-strand -> 0.30x at the ends,
+// caps both ends to a point, and bakes per-vertex colour that darkens
+// to hairDeep within the last 12% of each end. Material uses
+// vertexColors + DoubleSide (winding-independent lighting).
+const taperedStrandGeo = (pts: Vector3[], radiusBase: number, baseColor: string): BufferGeometry => {
+  const curve = new CatmullRomCurve3(pts);
+  const TUB = 28;
+  const RAD = 6;
+  const frames = curve.computeFrenetFrames(TUB, false);
+  const base = new Color(baseColor);
+  const tip = new Color(C.hairDeep);
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const tmp = new Color();
+  const ringStart: number[] = [];
+  for (let s = 0; s <= TUB; s++) {
+    const u = s / TUB;
+    const p = curve.getPointAt(u);
+    const taper = 0.3 + 0.7 * Math.pow(Math.sin(Math.PI * u), 0.8);
+    const r = radiusBase * taper;
+    const N = frames.normals[s];
+    const B = frames.binormals[s];
+    const endD = Math.min(u, 1 - u) / 0.12;
+    tmp.copy(tip).lerp(base, Math.min(1, endD));
+    ringStart.push(pos.length / 3);
+    for (let k = 0; k <= RAD; k++) {
+      const a = (k / RAD) * Math.PI * 2;
+      const nx = Math.cos(a);
+      const ny = Math.sin(a);
+      pos.push(
+        p.x + r * (nx * N.x + ny * B.x),
+        p.y + r * (nx * N.y + ny * B.y),
+        p.z + r * (nx * N.z + ny * B.z),
+      );
+      col.push(tmp.r, tmp.g, tmp.b);
+    }
+  }
+  for (let s = 0; s < TUB; s++) {
+    for (let k = 0; k < RAD; k++) {
+      const a = ringStart[s] + k;
+      const b = ringStart[s] + k + 1;
+      const c = ringStart[s + 1] + k;
+      const d = ringStart[s + 1] + k + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  // End caps: one centre vertex at each curve end, fanned to the end ring.
+  const cap = (ring: number, u: number): void => {
+    const p = curve.getPointAt(u);
+    const ci = pos.length / 3;
+    pos.push(p.x, p.y, p.z);
+    col.push(tip.r, tip.g, tip.b);
+    for (let k = 0; k < RAD; k++) {
+      if (u === 0) idx.push(ci, ring + k + 1, ring + k);
+      else idx.push(ci, ring + k, ring + k + 1);
+    }
+  };
+  cap(ringStart[0], 0);
+  cap(ringStart[TUB], 1);
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+};
+
 // ---- Paper bits: home (table) + tooth-attach (comb-local) positions ----
 // 12 bits, deterministic scatter under the comb's path (x -1.6..-0.2).
 const BITS = Array.from({ length: 12 }, (_, i) => {
@@ -110,7 +341,7 @@ const BITS = Array.from({ length: 12 }, (_, i) => {
 // texture instead of separate thick ropes.
 // Hair top ≈ TABLE_Y + 0.02 + 3*0.045 + 0.20 = TABLE_Y + 0.355 (-1.545)
 // — UNCHANGED: the comb rub pose dips the teeth to -1.59 and depends on it.
-type HairStrand = { geo: TubeGeometry; color: string; rough: number; phase: number; stray: boolean };
+type HairStrand = { geo: BufferGeometry; rough: number; phase: number; stray: boolean };
 const N_HAIR = 150;
 const HAIR_STRANDS: HairStrand[] =
   Array.from({ length: N_HAIR }, (_, i) => {
@@ -124,35 +355,43 @@ const HAIR_STRANDS: HairStrand[] =
     const x1 = HAIR_X + 0.42 + rnd(i + 200) * 0.36; // loose end, varied
     const arch = 0.05 + rnd(i + 300) * 0.15; // max 0.20 — hair top stays -1.545
     const yBase = TABLE_Y + 0.02 + layer * 0.045;
-    const wob = (rnd(i + 400) - 0.5) * (stray ? 0.22 : 0.09); // lateral waviness
+    // Round 4 waviness: the old single sine (one hump, NSEG 6) read as
+    // straight rigid sticks in close-up. Three lateral harmonics + a
+    // small vertical undulation over 15 centreline points, so the
+    // S-curves survive the CatmullRom smoothing. Arch reduced 0.015 to
+    // compensate the vertical wobble — hair top stays -1.545.
+    const wob1 = (rnd(i + 400) - 0.5) * (stray ? 0.24 : 0.11);
+    const wob2 = (rnd(i + 410) - 0.5) * (stray ? 0.14 : 0.055);
+    const wob3 = (rnd(i + 420) - 0.5) * 0.03;
+    const yWob = (rnd(i + 430) - 0.5) * 0.03;
     const zFan = (rnd(i + 500) - 0.5) * (stray ? 0.3 : 0.16); // end fan in z
     const phase = rnd(i + 600) * 2 * Math.PI;
+    const phase2 = rnd(i + 610) * 2 * Math.PI;
+    const phase3 = rnd(i + 620) * 2 * Math.PI;
     const pts: Vector3[] = [];
-    const NSEG = 6;
+    const NSEG = 14;
     for (let s = 0; s <= NSEG; s++) {
       const u = s / NSEG;
       pts.push(
         new Vector3(
           x0 + (x1 - x0) * u,
-          yBase + arch * Math.sin(Math.PI * u),
-          z0 + wob * Math.sin(u * Math.PI * 2 + phase) + zFan * u,
+          yBase + (arch - 0.015) * Math.sin(Math.PI * u) + yWob * Math.sin(u * Math.PI * 4 + phase2),
+          z0 +
+            wob1 * Math.sin(u * Math.PI * 3 + phase) +
+            wob2 * Math.sin(u * Math.PI * 6 + phase2) +
+            wob3 * Math.sin(u * Math.PI * 10 + phase3) +
+            zFan * u,
         ),
       );
     }
     // Per-strand colour: ~15% light highlight, ~20% deep shadow, rest mid.
     // Per-strand roughness 0.6-0.9: some strands catch specular, some matte.
+    // Colour is baked per-vertex by taperedStrandGeo (darkened tips).
     const cr = rnd(i + 800);
     const color =
       cr < 0.15 ? C.hairLight : cr < 0.35 ? C.hairDeep : cr < 0.6 ? C.hairStrand : cr < 0.8 ? C.hair : C.hairDark;
     return {
-      geo: new TubeGeometry(
-        new CatmullRomCurve3(pts),
-        24,
-        0.013 + rnd(i + 700) * 0.006,
-        6,
-        false,
-      ),
-      color,
+      geo: taperedStrandGeo(pts, 0.013 + rnd(i + 700) * 0.006, color),
       rough: 0.6 + rnd(i + 850) * 0.3,
       phase,
       stray,
@@ -173,26 +412,29 @@ const HAIR_FLYAWAYS: HairStrand[] =
     const x1 = HAIR_X + 0.5 + rnd(i + 1130) * 0.45;
     const arch = 0.06 + rnd(i + 1140) * 0.12; // max 0.18
     const yBase = TABLE_Y + 0.02 + layer * 0.045;
-    const wob = (rnd(i + 1150) - 0.5) * 0.34;
+    // Round 4: same taper + waviness treatment as the main lock.
+    const wob1 = (rnd(i + 1150) - 0.5) * 0.34;
+    const wob2 = (rnd(i + 1155) - 0.5) * 0.16;
+    const yWob = (rnd(i + 1165) - 0.5) * 0.024;
     const zFan = dir * (0.15 + rnd(i + 1160) * 0.25);
     const phase = rnd(i + 1170) * 2 * Math.PI;
+    const phase2 = rnd(i + 1175) * 2 * Math.PI;
     const pts: Vector3[] = [];
-    const NSEG = 6;
+    const NSEG = 12;
     for (let s = 0; s <= NSEG; s++) {
       const u = s / NSEG;
       pts.push(
         new Vector3(
           x0 + (x1 - x0) * u,
-          yBase + arch * Math.sin(Math.PI * u),
-          z0 + wob * Math.sin(u * Math.PI * 2 + phase) + zFan * u,
+          yBase + arch * Math.sin(Math.PI * u) + yWob * Math.sin(u * Math.PI * 4 + phase2),
+          z0 + wob1 * Math.sin(u * Math.PI * 3 + phase) + wob2 * Math.sin(u * Math.PI * 6 + phase2) + zFan * u,
         ),
       );
     }
     const cr = rnd(i + 1180);
     const color = cr < 0.4 ? C.hairLight : cr < 0.7 ? C.hairStrand : C.hair;
     return {
-      geo: new TubeGeometry(new CatmullRomCurve3(pts), 24, 0.007 + rnd(i + 1190) * 0.003, 5, false),
-      color,
+      geo: taperedStrandGeo(pts, 0.007 + rnd(i + 1190) * 0.003, color),
       rough: 0.5 + rnd(i + 1200) * 0.25,
       phase,
       stray: true,
@@ -448,63 +690,79 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
       <directionalLight position={[-5, 3, -4]} intensity={0.95} color="#7FB2FF" />
       <directionalLight position={[-2, 1, 6]} intensity={0.5} color="#FFE8C0" />
 
-      {/* Tabletop */}
+      {/* Backdrop wall (round 4, Bos lesson 5 Dec 10:38): a warm gradient
+          wall behind the table — the space above the table must have
+          depth, never an empty flat void. Its base sits 0.05 BELOW the
+          table surface, so the table/wall seam reads as a horizon line.
+          34 wide x 14 tall covers the whole frame at z=-6.5. */}
+      <mesh position={[0, TABLE_Y + 6.9, -6.5]}>
+        <planeGeometry args={[34, 14]} />
+        <meshStandardMaterial map={WALL_TEX} roughness={0.95} metalness={0.0} />
+      </mesh>
+
+      {/* Tabletop (round 4): procedural wood/laminate — grain, plank
+          seams, per-plank tone, speckle (WOOD_TEX). The map carries the
+          colour, so the material colour stays white. Same warm palette. */}
       <mesh position={[0, TABLE_Y - 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[26, 26]} />
-        <meshStandardMaterial color={C.table} roughness={0.85} metalness={0.0} />
+        <meshStandardMaterial map={WOOD_TEX} roughness={0.85} metalness={0.0} />
       </mesh>
       {/* Dark floor below the table edge (keeps the frame bottom from going void) */}
       <mesh position={[0, TABLE_Y - 0.12, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[26, 26]} />
         <meshStandardMaterial color={C.floor} roughness={0.95} metalness={0.0} />
       </mesh>
-      {/* Soft contact shadow under the hair lock (realism loop): 3 nested
-          flat ellipses, darkest at the centre — approximates the soft
-          falloff a single hard-edged mesh cannot give. The strands also
-          cast real shadows now; this grounds the lock on the table. */}
-      {[
-        { s: 1.25, o: 0.1 },
-        { s: 0.85, o: 0.16 },
-        { s: 0.5, o: 0.22 },
-      ].map((e, k) => (
-        <mesh key={k} position={[HAIR_X, TABLE_Y + 0.002 + k * 0.0004, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[e.s, 0.45 * e.s, 1]}>
-          <circleGeometry args={[1, 32]} />
-          <meshBasicMaterial color="#140D06" transparent opacity={e.o} depthWrite={false} />
-        </mesh>
-      ))}
-      {/* Soft contact shadow under the COMB (realism round 2, strengthened
-          round 3): a soft dark ellipse on the table that TRACKS the comb's
-          x (same technique as the hair contact shadow) grounds it at every
-          pose. Opacity/scale follow the comb's height above the table:
-          strongest + tightest when low, weaker + wider when high. Round 3
-          raises the opacities (0.13/0.22 -> 0.20/0.32) and the high-pose
-          floor (0.65 -> 0.80) — the round-2 blob was too faint to register
-          against the key light's streak — widens the ellipse in z
-          (0.18 -> 0.26, a real shadow pool has depth, not a hairline) and
-          grows it more with height (0.25 -> 0.40: larger, softer, fainter
-          when high, never a thin hard streak). Together with the re-aimed
-          key light (real shadow now lands under the comb, not far left),
-          the two read as one grounded shadow mass. */}
-      {[
-        { s: 1.0, o: 0.2 },
-        { s: 0.62, o: 0.32 },
-      ].map((e, k) => {
+      {/* Soft contact shadow under the hair lock (round 4): ONE plane
+          with a true radial-gradient alphaMap — no hard circular rim.
+          The old 3 nested circles stuck out past the pile (x radius
+          1.25 vs pile half-width 0.79): their left tip read edge-on as
+          the thin dark streak left of the hair at f60. New footprint
+          (x half 0.95, z half 0.58) stays inside the pile; the falloff
+          tail is invisible past it. Strands still cast real shadows. */}
+      <mesh position={[HAIR_X, TABLE_Y + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.9, 1.15, 1]}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial color="#140D06" transparent opacity={0.2} alphaMap={SOFT_SHADOW_TEX} depthWrite={false} />
+      </mesh>
+      {/* Faint grounding shadow under the paper bits on the table
+          (round 4): the bits had no contact shadow at all where they
+          lie flat. Very low opacity, same soft texture — grounding,
+          not a stain. */}
+      <mesh position={[-0.9, TABLE_Y + 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.7, 0.8, 1]}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial color="#140D06" transparent opacity={0.07} alphaMap={SOFT_SHADOW_TEX} depthWrite={false} />
+      </mesh>
+      {/* Soft contact shadow under the COMB (round 4 rebuild): ONE plane
+          with the radial-gradient alphaMap — a genuinely soft, diffusing
+          blob with NO hard core line at any comb height. Round 3's
+          defect, diagnosed: (a) the spine's REAL cast shadow is a solid
+          1.6 x 0.12 slab, and the grazing camera (~6 deg elevation)
+          crushes its shadow into a thin near-black slit; (b) the two
+          nested blob circles each had a hard rim, the inner one at
+          opacity 0.32. Fix: the comb NO LONGER casts a real shadow
+          (castShadow removed from spine + teeth below) — this blob is
+          the ONLY comb shadow. Opacity/size follow height smoothly
+          (strongest + tightest low, weaker + wider high), and the blob
+          is offset by the key light's true shadow offset
+          (-0.15*h in x, -0.31*h in z for light [1.2, 8, 2.5]), so it
+          sits where the real shadow would land. */}
+      {(() => {
         const hAbove = pose.y - TABLE_Y; // 0.48 (LOW) .. 1.35 (LIFT)
         const hF = clamp01((1.35 - hAbove) / (1.35 - 0.48)); // 1 low, 0 high
-        const op = e.o * (0.8 + 0.2 * hF);
-        const sc = e.s * (1 + 0.4 * (1 - hF));
+        const op = 0.14 + 0.18 * hF; // 0.32 low, 0.14 high
+        const grow = 1 + 0.35 * (1 - hF);
+        const dx = -0.15 * hAbove;
+        const dz = -0.31 * hAbove;
         return (
           <mesh
-            key={k}
-            position={[pose.x, TABLE_Y + 0.0035 + k * 0.0004, 0]}
+            position={[pose.x + dx, TABLE_Y + 0.004, dz]}
             rotation={[-Math.PI / 2, 0, 0]}
-            scale={[sc, 0.26 * sc, 1]}
+            scale={[2.0 * grow, 0.62 * grow, 1]}
           >
-            <circleGeometry args={[1, 32]} />
-            <meshBasicMaterial color="#140D06" transparent opacity={op} depthWrite={false} />
+            <planeGeometry args={[1, 1]} />
+            <meshBasicMaterial color="#140D06" transparent opacity={op} alphaMap={SOFT_SHADOW_TEX} depthWrite={false} />
           </mesh>
         );
-      })}
+      })()}
 
       {/* Hair lock: ~150 individual strand tubes + 15 flyaways, NO solid dome (loop 3).
           The mass IS the strands — irregular silhouette, loose ends.
@@ -513,14 +771,16 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
           (light highlight / deep shadow strands) + roughness 0.6-0.9,
           castShadow + receiveShadow for self-shadowing between strands,
           and a small flex while the comb rubs through (rub_start-rub_end, v3 anchors, physically
-          driven by the rub window — strands dip and shiver as teeth pass). */}
+          driven by the rub window — strands dip and shiver as teeth pass).
+          Round 4: tapered strands (taperedStrandGeo) with per-vertex
+          colour — the material uses vertexColors, no per-strand colour. */}
       {[...HAIR_STRANDS, ...HAIR_FLYAWAYS].map((s, i) => {
         const rub = clamp01((t - A.rub_start) / 0.15) * clamp01((A.rub_end - t) / 0.15);
         const dy = -0.015 * rub * (0.5 + 0.5 * Math.sin(t * 13 + s.phase * 2));
         const dz = 0.012 * rub * Math.sin(t * 11 + s.phase);
         return (
           <mesh key={i} geometry={s.geo} position={[0, dy, dz]} castShadow receiveShadow>
-            <meshStandardMaterial color={s.color} roughness={s.rough} metalness={0.0} />
+            <meshStandardMaterial vertexColors roughness={s.rough} metalness={0.0} side={DoubleSide} />
           </mesh>
         );
       })}
@@ -533,15 +793,21 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         {/* Spine: extruded arched shape, no raised slab on top. Realism
             loop: 0.12 thick with a bevelled edge (was 0.06 flat, no
             bevel) + lower roughness 0.38 (was 0.55) so the top face picks
-            up a subtle plastic sheen from the key/rim lights. */}
-        <mesh geometry={SPINE_GEO} castShadow>
+            up a subtle plastic sheen from the key/rim lights. Round 4:
+            NO castShadow — the solid slab's real shadow was the thin
+            hard black slit under the comb (grazing camera crushes its
+            0.12 depth); the soft blob above is the only comb shadow. */}
+        <mesh geometry={SPINE_GEO}>
           <meshStandardMaterial color={C.comb} roughness={0.38} metalness={0.0} />
         </mesh>
         {/* Teeth: tapered 6-sided prisms, pitch 0.0241, base dia 0.016,
             tip dia 0.006 (was 0.014/0.007 — stronger taper contrast).
             Real combs are not perfect: per-tooth length ±4%, radius
             ±10%, tilt ±0.015 rad. Tips point down (-y). Teeth stay matte
-            (roughness 0.6) against the sheened spine. */}
+            (roughness 0.6) against the sheened spine. Round 4: NO
+            castShadow on teeth either (their hard hairline shadows
+            reinforced the slit's edge); the soft blob is the only
+            comb shadow. */}
         {Array.from({ length: N_TEETH }, (_, i) => {
           const x = -0.76 + (i / (N_TEETH - 1)) * 1.52;
           const len = TOOTH_LEN * (0.96 + rnd(i + 50) * 0.08);
@@ -553,7 +819,6 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
               position={[x, -0.14 - len / 2, 0]}
               rotation={[0, 0, tilt]}
               scale={[rs, 1, 0.8]}
-              castShadow
             >
               <cylinderGeometry args={[0.008, 0.003, len, 6]} />
               <meshStandardMaterial color={C.comb} roughness={0.6} metalness={0.0} />
@@ -609,8 +874,15 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         return (
           <group key={i} position={[p.x, p.y, p.z]} rotation={[p.rotX, 0, p.rot]}>
             {/* ExtrudeGeometry material groups: 0 = caps (front/back
-                faces), 1 = side walls (the torn edge). */}
-            <mesh geometry={g.geo} castShadow>
+                faces), 1 = side walls (the torn edge). Round 4: NO
+                castShadow — a stuck bit is a vertical sheet face-on to
+                the camera, so its real shadow on the table is a thin
+                hard black dash; 12 of them in a row read as a dashed
+                scratch along the bottom edge of the soft comb pool
+                (measured: lum 19 dashes at f451/f168 after the pool
+                itself went soft). The tiny ellipse under each stuck bit
+                + the faint table blob are the contact cues instead. */}
+            <mesh geometry={g.geo}>
               <meshStandardMaterial attach="material-0" color={C.paperTop} roughness={0.7} metalness={0.0} />
               <meshStandardMaterial attach="material-1" color={C.paperShade} roughness={0.8} metalness={0.0} />
             </mesh>
