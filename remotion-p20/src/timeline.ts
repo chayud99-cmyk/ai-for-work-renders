@@ -36,7 +36,7 @@ export type P20Props = { tl: Timeline };
 // Must equal the anchor names in build_timeline.py SPEC.
 export const REQUIRED: string[] = [
   "hook_start", "hook_end",
-  "rub_w", "bits_stick",
+  "rub_w", "rub_start", "rub_end", "bits_stick",
   "lift_w", "lift_end",
   "charge_w", "big_w", "number_end", "dense_end",
   "trans_w", "trans_end",

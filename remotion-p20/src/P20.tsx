@@ -92,7 +92,7 @@ const BITS = Array.from({ length: 12 }, (_, i) => {
   // the tooth tips (local y -0.30..-0.48), slightly in front (z 0.05).
   const ax = -0.65 + (i / 11) * 1.3 + (rnd(i + 300) - 0.5) * 0.06;
   const ay = -0.3 - rnd(i + 400) * 0.16;
-  return { hx, hz, hrot, ax, ay, leapAt: 3.5 + i * 0.08, fallAt: 17.72 + i * 0.05 };
+  return { hx, hz, hrot, ax, ay, leapAt: 4.94 + i * 0.08, fallAt: 18.16 + i * 0.05 }; // v3: leapAt = bits_stick 6.28 - 1.34 (SFX pop1 4.94); fallAt = cta_w 18.22 - 0.06
 });
 
 // ---- Hair: ~150 individual strand tubes forming a lock of hair lying
@@ -240,14 +240,14 @@ const combPose = (A: Record<string, number>, t: number): CombPose => {
     // Hook: gentle bob above the paper bits.
     return { ...HOVER, y: HOVER.y + 0.04 * Math.sin(t * 1.6) };
   }
-  if (t < 2.1) return lerp(HOVER, HAIR, easeInOut((t - A.rub_w) / (2.1 - A.rub_w)));
-  if (t < 3.2) {
-    // 3 rub strokes: drag back and forth through the hair (2.10-3.20).
-    const p = (t - 2.1) / 1.1;
+  if (t < A.rub_start) return lerp(HOVER, HAIR, easeInOut((t - A.rub_w) / (A.rub_start - A.rub_w)));
+  if (t < A.rub_end) {
+    // 3 rub strokes: drag back and forth through the hair (2.08-2.98, v3 anchors).
+    const p = (t - A.rub_start) / (A.rub_end - A.rub_start);
     const stroke = Math.sin(p * Math.PI * 3); // 3 half-cycles = 3 strokes
     return { x: HAIR.x + stroke * 0.32, y: HAIR.y - 0.04 * Math.abs(stroke), rot: stroke * 0.1 };
   }
-  if (t < A.bits_stick - 1.34) return lerp(HAIR, HOVER, easeInOut((t - 3.2) / (A.bits_stick - 1.34 - 3.2)));
+  if (t < A.bits_stick - 1.34) return lerp(HAIR, HOVER, easeInOut((t - A.rub_end) / (A.bits_stick - 1.34 - A.rub_end)));
   if (t < A.bits_stick) return lerp(HOVER, LOW, easeIn((t - (A.bits_stick - 1.34)) / 1.34));
   if (t < A.lift_w) return LOW;
   if (t < A.lift_end) return lerp(LOW, LIFT, easeOut((t - A.lift_w) / (A.lift_end - A.lift_w)));
@@ -352,11 +352,11 @@ const CameraRig: React.FC<{ t: number; cam?: CamOverride }> = ({ t, cam }) => {
   const camera = useThree((s) => s.camera);
   const angle = cam
     ? cam.angle
-    : interpolate(t, [0, 8, 13, 17, 20], [-0.14, -0.08, -0.02, 0.0, 0.03]);
+    : interpolate(t, [0, 8, 13, 17, 20.25], [-0.14, -0.08, -0.02, 0.0, 0.03]);
   const dist = cam
     ? (cam.dist ?? 12)
-    : interpolate(t, [0, 5, 8, 13, 17, 20], [12.6, 12.2, 11.8, 11.8, 11.9, 12.0]);
-  const y = cam ? (cam.y ?? 0.3) : interpolate(t, [0, 20], [0.6, 0.1]);
+    : interpolate(t, [0, 5, 8, 13, 17, 20.25], [12.6, 12.2, 11.8, 11.8, 11.9, 12.0]);
+  const y = cam ? (cam.y ?? 0.3) : interpolate(t, [0, 20.25], [0.6, 0.1]);
   camera.position.set(Math.sin(angle) * dist, y, Math.cos(angle) * dist);
   camera.lookAt(0, -0.7, 0);
   return null;
@@ -448,10 +448,10 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
           150 strands (was 100) + 15 ultra-fine flyaways, per-strand colour
           (light highlight / deep shadow strands) + roughness 0.6-0.9,
           castShadow + receiveShadow for self-shadowing between strands,
-          and a small flex while the comb rubs through (2.1-3.2 s, physically
+          and a small flex while the comb rubs through (rub_start-rub_end, v3 anchors, physically
           driven by the rub window — strands dip and shiver as teeth pass). */}
       {[...HAIR_STRANDS, ...HAIR_FLYAWAYS].map((s, i) => {
-        const rub = clamp01((t - 2.1) / 0.15) * clamp01((3.2 - t) / 0.15);
+        const rub = clamp01((t - A.rub_start) / 0.15) * clamp01((A.rub_end - t) / 0.15);
         const dy = -0.015 * rub * (0.5 + 0.5 * Math.sin(t * 13 + s.phase * 2));
         const dz = 0.012 * rub * Math.sin(t * 11 + s.phase);
         return (
