@@ -522,6 +522,10 @@ const Scene: React.FC<{ t: number; a: Record<string, number>; frame: number }> =
         <sphereGeometry args={[1.1, 24, 18]} />
         <meshBasicMaterial color={C.sunWhite} />
       </mesh>
+      <mesh position={[4.0, 4.5, -18]}>
+        <sphereGeometry args={[1.5, 24, 18]} />
+        <meshBasicMaterial color={C.sunWhite} transparent opacity={0.25} />
+      </mesh>
       <mesh position={[0, -3.6, -6]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[60, 24]} />
         <meshStandardMaterial color={C.ground} roughness={1} metalness={0} />
