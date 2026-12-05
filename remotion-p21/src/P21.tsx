@@ -23,14 +23,18 @@
 //   liner + glass turntable + warm interior light), so the open door never
 //   reveals a solid face.
 // - White ceramic plate (r 0.9) + food mound (warm orange-brown, roughness
-//   0.9). Plate slides out of the oven onto the counter (payoff), then back
-//   in for the micro-loop (CTA). Water molecules = red/white dipole pairs:
+//   0.9). RESTAGE (5 Dec): the plate STAYS INSIDE the oven on the
+//   turntable for the whole video — the old slide-out made the payoff read
+//   as a steaming empty box + a cold plate on the counter. Water molecules
+//   = red/white dipole pairs:
 //   8 on the food surface (spin fast when the waves hit), 4 inside the food
 //   (revealed when the mound fades), 3 dim ones inside the plate slab
 //   (revealed by the plate x-ray, NEVER spin — the plate has almost no water).
-// - Waves = amber rings sweeping from the oven across the food, through the
-//   plate (visible ripples for the eye — real microwaves are invisible).
-// - Steam = soft white sprites rising from the food (follow the plate).
+// - Waves = amber rings sweeping from the back of the cavity forward
+//   through the food and out the open door (visible ripples for the eye —
+//   real microwaves are invisible).
+// - Steam = soft white gradient planes rising from the food mound inside
+//   the open oven (white-only, no blue halo, peak opacity ~0.55/puff).
 //
 // RULE 13 FIDELITY: a microwave IS a box — the details are what make it read
 // as a microwave, not a plain box: BLACK door face + inset mesh window +
@@ -98,22 +102,22 @@ const CAVITY_X = -0.5; // turntable / plate-inside centre x
 const CAVITY_Z = 0.05;
 const PLATE_R = 0.9;
 const PLATE_IN: [number, number, number] = [CAVITY_X, -0.9275, CAVITY_Z];
-const PLATE_OUT: [number, number, number] = [0, -1.41, 3.0];
 
 // Door open angle (rad, ~80 deg). Hinge on the LEFT edge; the free edge
 // swings out toward the camera (+z) and left.
 const DOOR_OPEN = -1.4;
 
-// Door swing 0..1: opens after door_w, closes once the plate is out, opens
-// again for the micro-loop (transition), closes as the video ends so the
-// last frame matches frame 0 (oven closed, plate inside).
+// Door swing 0..1 — RESTAGE (5 Dec, final attempt): the door opens after
+// door_w and STAYS open until 18.3 s, then closes so the last frame
+// matches frame 0 (oven closed, plate inside). The old cycle closed the
+// door while the plate sat out on the counter — steam rising from the
+// out-plate overlapped the closed dark door in screen space and read as
+// steam passing THROUGH the closed door mesh (f192/f336), and at the
+// payoff it read as steam from the empty cavity (f418). With the plate
+// staying inside, there is no reason to close the door mid-video.
 const doorOpen01 = (A: Record<string, number>, t: number): number => {
   if (t < A.door_w) return 0;
   if (t < A.door_w + 1.14) return easeOut((t - A.door_w) / 1.14);
-  if (t < A.plate_lift + 1.0) return 1;
-  if (t < A.plate_lift + 1.84) return 1 - easeInOut((t - A.plate_lift - 1.0) / 0.84);
-  if (t < A.trans_w) return 0;
-  if (t < A.trans_w + 1.0) return easeOut((t - A.trans_w) / 1.0);
   if (t < 18.3) return 1;
   if (t < A.end_last) return 1 - easeInOut((t - 18.3) / (A.end_last - 18.3));
   return 0;
@@ -123,26 +127,28 @@ const easeInOut = (x: number) => {
   return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2;
 };
 
-// Plate slide 0..1: out during door_w..plate_lift, back in during the CTA.
-const plateSlide = (A: Record<string, number>, t: number): number => {
-  if (t < A.door_w) return 0;
-  if (t < A.plate_lift) return sstep((t - A.door_w) / (A.plate_lift - A.door_w));
-  if (t < A.cta_w) return 1;
-  if (t < 18.2) return 1 - sstep((t - A.cta_w) / (18.2 - A.cta_w));
-  return 0;
-};
-
-const platePose = (A: Record<string, number>, t: number): [number, number, number] => {
-  const p = plateSlide(A, t);
-  const x = PLATE_IN[0] + (PLATE_OUT[0] - PLATE_IN[0]) * p;
-  const y = PLATE_IN[1] + (PLATE_OUT[1] - PLATE_IN[1]) * p + 0.15 * Math.sin(Math.PI * p);
-  const z = PLATE_IN[2] + (PLATE_OUT[2] - PLATE_IN[2]) * p;
-  return [x, y, z];
+// Plate pose — RESTAGE (5 Dec, final attempt): the plate NEVER leaves the
+// microwave (PLATE_OUT and plateSlide are deleted — git keeps the old
+// staging). The old slide-out put the food on the counter while the steam
+// stayed behind in screen space — the payoff read as "a cold plate on the
+// counter and a steaming empty box" (f418). The payoff is now: door opens,
+// steaming food revealed INSIDE on the turntable; the plate's coolness is
+// proven in the same frame (mound steams, plate does not). A.plate_lift /
+// A.cta_w are still referenced by Labels (hook labels end at plate_lift;
+// CTA pill starts at cta_w), so the anchor gate is unaffected.
+const platePose = (_A: Record<string, number>, _t: number): [number, number, number] => {
+  return PLATE_IN;
 };
 
 // Steam level: faint through the mesh at the hook, thickens slightly as
-// the hook sentence ends, burst when the door opens, steady while the food
-// sits out, strong again for the micro-loop.
+// the hook sentence ends, burst when the door opens, settles while the
+// explanation beats run (waves / plate x-ray — steam is present but not
+// the subject), then STRONG again for the micro-loop + payoff + CTA
+// (0.7: the steam IS the proof the food is hot when we ask "panas atau
+// dingin?"). RESTAGE note: the old payoff leg was 0.45, which at peak
+// 0.55 measured invisible at f418 (+29 delta, reads as wall texture);
+// 0.7 was validated at the burst (f84 reads as a wispy column at 0.75).
+// The trans_w ramp is 1 s so the level never pops between frames.
 const steamLevel = (A: Record<string, number>, t: number): number => {
   if (t < A.hook_end) return 0.3;
   if (t < A.door_w) return 0.3 + 0.1 * ((t - A.hook_end) / (A.door_w - A.hook_end));
@@ -150,8 +156,9 @@ const steamLevel = (A: Record<string, number>, t: number): number => {
   if (t < 5.0) return 0.75;
   if (t < 5.2) return 0.75 - 0.35 * ((t - 5.0) / 0.2);
   if (t < A.trans_w) return 0.4;
-  if (t < A.cta_w) return 0.45;
-  return 0.45 + 0.2 * clamp01((t - A.cta_w) / (A.end_last - A.cta_w));
+  if (t < A.trans_w + 1.0) return 0.4 + 0.3 * ((t - A.trans_w) / 1.0);
+  if (t < A.cta_w) return 0.7;
+  return 0.7 + 0.05 * clamp01((t - A.cta_w) / (A.end_last - A.cta_w));
 };
 
 // Molecule spin phase (rad): analytic integral of the speed profile —
@@ -212,9 +219,9 @@ const CameraRig: React.FC<{ t: number; cam?: CamOverride }> = ({ t, cam }) => {
   const lookY = cam
     ? (cam.lookY ?? -0.1)
     : interpolate(t, [0, 5, 8, 11, 15, 20], [-0.4, -0.4, -0.6, -0.9, -0.6, -0.4]);
-  const lookZ = cam
-    ? (cam.lookZ ?? 0)
-    : interpolate(t, [0, 5, 8, 15, 20], [0, 0.8, 1.4, 1.4, 0]);
+  // RESTAGE: the food stays inside (z ~ 0.05) for the whole video, so the
+  // camera looks at z = 0, not at the old out-on-the-counter plate (z 3.0).
+  const lookZ = cam ? (cam.lookZ ?? 0) : 0;
   camera.position.set(Math.sin(angle) * dist, y, Math.cos(angle) * dist);
   camera.lookAt(0, lookY, lookZ);
   return null;
@@ -297,39 +304,48 @@ const PLATE_DIPOLES: [number, number, number][] = [
 // top is 0.1 + 0.65*0.55 = 0.46), rising in front of the mound's front
 // face (z +0.12..+0.24 toward the camera, so the column sits between the
 // food and the cavity plane), growing only slightly as it rises. Six
-// puffs on tall 1:1.8 planes (not 4 on 1:1.4): with 4, the bright cores
-// read as separate pearls with dim gaps; with 6 the cores overlap into
-// one continuous streak. NO size boost in the payoff — size is what made
-// the fog bank; boost only lifts opacity a little.
+// RESTAGE steam (5 Dec, final attempt): the pass-#4 wisps failed fresh-eye
+// judge #4 at 3/10 — white cores at peak opacity 0.9 plus the deliberate
+// cool blue-grey halo (140,165,185) read as a stack of hard-edged glowing
+// white ovals with a blue halo, not a wispy column. The halo existed to
+// read against the WHITE counter (plate out); the restage puts the steam
+// back INSIDE the mid-grey cavity, so the halo is deleted with it.
+// New discipline (soda-probe lessons): white-only radial gradient, NO
+// coloured halo, NO emissive, peak opacity ~0.55 per puff so overlapping
+// puffs accumulate into one soft continuous column instead of bright
+// pearls; 7 puffs, tighter x spread, base planted ON the mound top
+// (local y 0.42, mound top ~0.46 — puff bottoms are occluded by the mound
+// via depth test, so the column visibly grows out of the food).
+// OPACITY NOTE: 0.32 was tried first and MEASURED invisible at the payoff
+// (f418: column +13 luminance vs the wall, reads as wall texture) —
+// 0.55 targets a +45..55 delta with the soft gradient falloff. The
+// pass-#4 "oval" failure was texture (hard white core 0.9 at 0.35 radius)
+// + opacity 0.9 + the blue halo, not the opacity number alone.
 const STEAM_PUFFS = [
-  { x: -0.06, z: 0.18, ph: 0.0 },
-  { x: 0.05, z: 0.24, ph: 0.17 },
-  { x: -0.02, z: 0.12, ph: 0.33 },
-  { x: 0.08, z: 0.2, ph: 0.5 },
-  { x: -0.04, z: 0.16, ph: 0.67 },
-  { x: 0.03, z: 0.22, ph: 0.83 },
+  { x: -0.05, z: 0.18, ph: 0.0 },
+  { x: 0.04, z: 0.22, ph: 0.14 },
+  { x: -0.02, z: 0.14, ph: 0.29 },
+  { x: 0.06, z: 0.2, ph: 0.43 },
+  { x: -0.03, z: 0.16, ph: 0.57 },
+  { x: 0.02, z: 0.24, ph: 0.71 },
+  { x: -0.01, z: 0.19, ph: 0.86 },
 ];
 
-const Steam: React.FC<{ t: number; level: number; camAngle: number; boost?: number }> = ({ t, level, camAngle, boost = 0 }) => {
+const Steam: React.FC<{ t: number; level: number; camAngle: number }> = ({ t, level, camAngle }) => {
   if (level <= 0.01) return null;
-  // Fix pass #4c: white-core + soft cool-grey ring texture (see
-  // textures.ts) — a white-only wisp cannot read against the white base
-  // band / counter above the mound (~210-230 lum); the ring gives the
-  // column a visible soft edge there while the white core carries it
-  // against the mid-grey cavity. Narrow column, peak opacity 0.9.
   const tex = steamWispTexture();
   return (
     <>
       {STEAM_PUFFS.map((p, i) => {
         const cycle = ((t * 0.45 + p.ph * 1.4) % 1.4) / 1.4;
         const y = 0.42 + cycle * 1.15;
-        const o = Math.min(0.9, level * 1.2 * Math.sin(Math.PI * cycle) * (1 + 0.5 * boost));
+        const o = level * 0.55 * Math.sin(Math.PI * cycle);
         if (o <= 0.01) return null;
-        const s = 0.28 + cycle * 0.26;
-        const x = p.x + 0.07 * Math.sin(Math.PI * cycle + p.ph * 6.28) + 0.06 * cycle;
-        const z = p.z + 0.06 * cycle;
+        const s = 0.26 + cycle * 0.2;
+        const x = p.x + 0.05 * Math.sin(Math.PI * cycle + p.ph * 6.28) + 0.05 * cycle;
+        const z = p.z + 0.05 * cycle;
         return (
-          <mesh key={i} position={[x, y, z]} rotation={[0, camAngle, 0]} castShadow={false}>
+          <mesh key={i} position={[x, y, z]} rotation={[0, camAngle, 0]} castShadow={false} renderOrder={2}>
             <planeGeometry args={[s, s * 1.8]} />
             <meshBasicMaterial map={tex} color="#FFFFFF" transparent opacity={o} depthWrite={false} />
           </mesh>
@@ -349,11 +365,15 @@ const WaveRings: React.FC<{ t: number; on: boolean }> = ({ t, on }) => {
     <>
       {[0, 1, 2].map((i) => {
         const cycle = (((t - 5.2 + i * 0.45) % 1.35) + 1.35) % 1.35 / 1.35;
-        const z = 1.6 + cycle * 1.6;
+        // RESTAGE: the food stays inside, so the hoops sweep from the back
+        // of the cavity (z -1.0) forward through the food (z 0.05) and out
+        // the open door (z 1.2) — centred on the cavity/food (x -0.5), not
+        // on the old out-on-the-counter plate.
+        const z = -1.0 + cycle * 2.2;
         const r = 0.3 + cycle * 0.9;
         const o = 0.5 * (1 - cycle);
         return (
-          <mesh key={i} position={[0, -0.8, z]} castShadow={false}>
+          <mesh key={i} position={[CAVITY_X, -0.8, z]} castShadow={false}>
             <torusGeometry args={[r, 0.035, 10, 48]} />
             <meshStandardMaterial
               color={C.waveAmber}
@@ -388,7 +408,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   // Fix pass #3: 0.55 -> 0.45 scale, 0.6 -> 0.45 opacity pre-wave (f0
   // showed red blobs through the mesh), and in the payoff / CTA beat
   // (t >= trans_w: f418/f425/f444) they dim again (0.65x opacity, 0.8x
-  // scale) — hot food on the counter must read as FOOD, the molecules
+  // scale) — hot food in the oven must read as FOOD, the molecules
   // are a small detail there, never the subject.
   const payoffK = t >= A.trans_w ? 0.65 : 1;
   const molK =
@@ -396,11 +416,11 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
     (t >= A.trans_w ? 0.8 : 1);
   const molO =
     (t < A.waves_w ? 0.45 : 0.45 + 0.55 * sstep((t - A.waves_w) / 1.0)) * payoffK;
-  // Fix pass #3: steam boost 0->1 over 1 s from plate_lift — once the plate
-  // has come out onto the white counter, the wisp must read against white
-  // (see Steam). Stays boosted through the CTA / micro-loop to the end, so
-  // f444 keeps visible steam too. f84 (t < plate_lift) is untouched.
-  const steamBoost = t < A.plate_lift ? 0 : sstep((t - A.plate_lift) / 1.0);
+  // RESTAGE: steamBoost is DELETED — it existed to make the wisp read
+  // against the WHITE counter once the plate had come out. The plate never
+  // leaves now, so the steam lives inside the mid-grey cavity and needs no
+  // boost (and the boost's opacity lift is part of what made the column
+  // read as glowing ovals).
 
   // Camera azimuth (same table as CameraRig) — the steam planes yaw with
   // it so they stay face-on through the video's small orbit.
@@ -754,11 +774,12 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         <meshStandardMaterial map={cavity} color="#FFFFFF" roughness={0.85} metalness={0.1} envMapIntensity={0.4} />
       </mesh>
 
-      {/* Glass turntable inside the cavity (visible when the door opens and
-          the plate is out). Rotates only while the door is closed at the
+      {/* Glass turntable inside the cavity (visible at the plate's rim when
+          the door is open — the plate sits on it for the whole video now).
+          Rotates only while the door is closed at the
           start (the "heating" beat). Fix pass #2: the v1 disc was a flat
           semi-transparent grey pancake. Now it has concentric-ridge glass
-          texture, a raised glossy rim ring that catches the lamp, and a
+          texture, a raised glossy rim band that catches the lamp, and a
           centre hub — a glass platter, not a grey disc. */}
       <group position={[CAVITY_X, -1.0025, CAVITY_Z]} rotation={[0, turntableRot, 0]}>
         <mesh castShadow={false}>
@@ -979,7 +1000,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         {/* ceramic plate: white disc + rim. X-ray fade during the plate beat
             so the (almost absent) water inside it becomes visible.
             Fix pass #2: the rim was a thin 0.045 tube that vanished against
-            the white counter — now a 0.06 tube plus a shallow groove ring so
+            the white counter — now a 0.06 tube plus a shallow groove band so
             the rim reads as a distinct plate edge under the food. */}
         <mesh castShadow receiveShadow>
           <cylinderGeometry args={[PLATE_R, PLATE_R, 0.1, 48]} />
@@ -1083,7 +1104,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         {PLATE_DIPOLES.map(([x, y, z], i) => (
           <Dipole key={i} pos={[x, y, z]} spin={0.4 * i} axis="y" dim opacity={0.95 * cut} />
         ))}
-        <Steam t={t} level={steam} camAngle={camAngle} boost={steamBoost} />
+        <Steam t={t} level={steam} camAngle={camAngle} />
       </group>
 
       <WaveRings t={t} on={wavesOn} />

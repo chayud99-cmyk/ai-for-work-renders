@@ -10,8 +10,12 @@ waves pass through it instead of heating it.
   countertop microwave oven (panel-built body with a real cavity, left-hinged
   door with perforated mesh window, right control panel, glass turntable),
   ceramic plate + food mound, spinning water dipoles, amber wave rings,
-  steam sprites. Door opens, plate slides out cool, waves shake the
-  molecules, plate goes x-ray (almost no water inside), micro-loop back.
+  steam wisps. RESTAGE (5 Dec, final attempt): the door opens at 2.06 s
+  and STAYS open until 18.3 s; the plate NEVER leaves the oven — the
+  payoff is steaming food revealed INSIDE on the turntable (the old
+  slide-out made the payoff read as a steaming empty box + a cold plate
+  on the counter). Waves sweep through the cavity from the back wall,
+  steam is white-only gradient planes (no blue halo, peak ~0.55/puff).
 - `remotion.config.ts` MUST keep `Config.setChromiumOpenGlRenderer("swangle")`
   — `gl:'angle'` maps to only `--use-gl=angle` and WebGL context creation
   FAILS in headless Chromium (pilot root cause, 2026-12-04).
