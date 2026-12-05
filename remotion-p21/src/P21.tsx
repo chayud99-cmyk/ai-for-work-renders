@@ -52,9 +52,18 @@ import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remo
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
-import { CanvasTexture } from "three";
+import { CanvasTexture, SphereGeometry } from "three";
 import { C, FPS, H, W, guard, type CamOverride, type P21Props, type Timeline } from "./timeline";
-import { backsplashTexture, marbleTextures, setupEnv, wallGradientTexture } from "./textures";
+import {
+  backsplashTexture,
+  cavityTexture,
+  foodTexture,
+  marbleTextures,
+  setupEnv,
+  steamTexture,
+  turntableTexture,
+  wallGradientTexture,
+} from "./textures";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const easeIn = (x: number) => x * x;
@@ -219,10 +228,17 @@ const Dipole: React.FC<{
   axis: "y" | "x";
   dim?: boolean;
   opacity?: number;
-}> = ({ pos, spin, axis, dim, opacity = 1 }) => (
-  <group position={pos} rotation={axis === "y" ? [0.3, spin, 0] : [spin, 0, 0.4]}>
+  scale?: number;
+}> = ({ pos, spin, axis, dim, opacity = 1, scale = 1 }) => (
+  <group
+    position={pos}
+    scale={scale}
+    rotation={axis === "y" ? [0.3, spin, 0] : [spin, 0, 0.4]}
+  >
     <mesh position={[0.13, 0, 0]} castShadow={false}>
-      <sphereGeometry args={[0.085, 12, 12]} />
+      {/* Fix pass #2: radii 0.085/0.065 -> 0.075/0.058 — the dipoles were
+          as big as the food lumps and read as toy balls ON the mound. */}
+      <sphereGeometry args={[0.075, 12, 12]} />
       <meshStandardMaterial
         color={dim ? "#7A93A6" : C.moleculeRed}
         roughness={0.3}
@@ -232,7 +248,7 @@ const Dipole: React.FC<{
       />
     </mesh>
     <mesh position={[-0.13, 0, 0]} castShadow={false}>
-      <sphereGeometry args={[0.065, 12, 12]} />
+      <sphereGeometry args={[0.058, 12, 12]} />
       <meshStandardMaterial
         color={dim ? "#93A8B8" : C.moleculeWhite}
         roughness={0.3}
@@ -259,35 +275,49 @@ const PLATE_DIPOLES: [number, number, number][] = [
   [-0.4, 0, 0.15], [0.05, 0, -0.12], [0.42, 0, 0.08],
 ];
 
-const Steam: React.FC<{ t: number; level: number }> = ({ t, level }) => {
+// Fix pass #2 (5 Dec): the v1 steam was solid SPHERES with emissive
+// white — they shaded as GREY BALLS in a vertical column (judge fail).
+// Now: soft camera-facing PLANES with a radial-gradient alpha texture
+// (bright core fading to transparent, no hard edge, no shading), larger
+// and more transparent as they rise, in two offset columns with sideways
+// drift so no single disc ever reads as a ball. Planes, not sprites:
+// the sprite version rendered INVISIBLE in the fix-2 stills (zero trace
+// even in a contrast-boosted crop), so the wisp is a plain mesh with
+// meshBasicMaterial — unlit, so the white reads at full brightness.
+// The plane yaws with the camera azimuth (same table as CameraRig) so it
+// stays face-on through the video's small orbit.
+const STEAM_PUFFS = [
+  { x: -0.28, z: 0.12, ph: 0.0 },
+  { x: -0.1, z: 0.28, ph: 0.23 },
+  { x: 0.08, z: -0.08, ph: 0.41 },
+  { x: 0.26, z: 0.18, ph: 0.55 },
+  { x: -0.02, z: -0.22, ph: 0.68 },
+  { x: 0.14, z: 0.3, ph: 0.82 },
+  { x: -0.2, z: -0.05, ph: 0.93 },
+];
+
+const Steam: React.FC<{ t: number; level: number; camAngle: number }> = ({ t, level, camAngle }) => {
   if (level <= 0.01) return null;
-  const items = [0, 1, 2, 3, 4, 5];
-  const xs = [-0.3, -0.15, 0, 0.15, 0.3, 0.05];
-  const zs = [0.1, 0.25, -0.05, 0.2, 0.05, -0.2];
+  const tex = steamTexture();
   return (
     <>
-      {items.map((i) => {
-        const cycle = ((t * 0.55 + i * 0.31) % 1.4) / 1.4;
-        const y = 0.55 + cycle * 1.1;
-        // Loop-2 fix: the v1 sprites read as GREY BALLS (solid, dark, in a
-        // straight column). Smaller, fainter, self-lit white (emissive) so
-        // they read as steam wisps, with a sideways drift so the column
-        // breaks up.
-        const o = level * 0.35 * Math.sin(Math.PI * cycle);
+      {STEAM_PUFFS.map((p, i) => {
+        const cycle = ((t * 0.5 + p.ph * 1.4) % 1.4) / 1.4;
+        const y = 0.5 + cycle * 1.35;
+        const o = level * 0.9 * Math.sin(Math.PI * cycle);
         if (o <= 0.01) return null;
-        const x = xs[i] + 0.12 * Math.sin(Math.PI * cycle + i * 1.3);
+        const s = 0.5 + cycle * 0.9;
+        const x = p.x + 0.16 * Math.sin(Math.PI * cycle + p.ph * 6.28) + 0.1 * cycle;
+        const z = p.z + 0.08 * Math.sin(Math.PI * cycle + p.ph * 4.0);
         return (
-          <mesh key={i} position={[x, y, zs[i]]} castShadow={false}>
-            <sphereGeometry args={[0.055 + 0.035 * cycle, 12, 12]} />
-            <meshStandardMaterial
-              color="#FFFFFF"
-              roughness={1}
-              metalness={0}
-              transparent
-              opacity={o}
-              emissive="#FFFFFF"
-              emissiveIntensity={0.5}
-            />
+          <mesh key={i} position={[x, y, z]} rotation={[0, camAngle, 0]} castShadow={false}>
+            <planeGeometry args={[s, s * 1.3]} />
+            {/* Fix pass #2: the wisp is tinted light cool-grey (#C7D0D6),
+                NOT pure white — pure white vanishes against the white oven
+                base / marble when the plate sits out (f418: zero visible
+                steam). The grey veil reads on white AND on the mid-grey
+                cavity wall. */}
+            <meshBasicMaterial map={tex} color="#C7D0D6" transparent opacity={o} depthWrite={false} />
           </mesh>
         );
       })}
@@ -338,10 +368,54 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   const cut = cutaway(A, t);
   const wavesOn = t >= A.waves_w && t <= A.plate_end;
   const turntableRot = 0.3 * Math.min(t, A.door_w);
+  // Fix pass #2: before the waves hit (t < waves_w = 8.04 s) the molecules
+  // are a DETAIL on the food, not the subject — 0.55x scale, 0.6 opacity.
+  // They ramp to full size/opacity over 1 s once the waves hit.
+  const molK = t < A.waves_w ? 0.55 : 0.55 + 0.45 * sstep((t - A.waves_w) / 1.0);
+  const molO = t < A.waves_w ? 0.6 : 0.6 + 0.4 * sstep((t - A.waves_w) / 1.0);
+
+  // Camera azimuth (same table as CameraRig) — the steam planes yaw with
+  // it so they stay face-on through the video's small orbit.
+  const camAngle = interpolate(t, [0, 5, 8, 11, 15, 20], [-0.1, -0.06, -0.02, 0.0, 0.0, -0.06]);
 
   const marble = marbleTextures();
   const backsplash = backsplashTexture();
   const wallGradient = wallGradientTexture();
+  const cavity = cavityTexture();
+  const turntableTex = turntableTexture();
+  const foodTex = foodTexture();
+
+  // Fix pass #2: the food mound must read as FOOD, not a smooth dome.
+  // Displaced sphere — deterministic low-frequency lumps (±12% radius) so
+  // the silhouette is irregular like a real sauced/mashed mound. The
+  // displacement is a continuous function of direction, so the UV seam
+  // stays welded.
+  const moundGeo = useMemo(() => {
+    // thetaLength 1.99 cuts the sphere below the equator: the mound's
+    // underside ends at plate-bottom level (local y -0.046) instead of
+    // poking 0.2 BELOW the plate as a visible orange bulge (fix-2 still
+    // f84). The cut edge (r 0.59) sits inside the plate disc (r 0.9),
+    // so it is occluded from every video camera angle.
+    const g = new SphereGeometry(0.65, 48, 32, 0, Math.PI * 2, 0, 1.99);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const r = Math.sqrt(x * x + y * y + z * z);
+      if (r < 1e-6) continue;
+      const th = Math.acos(y / r);
+      const ph = Math.atan2(z, x);
+      const n =
+        0.055 * Math.sin(3 * th + 1.7) * Math.sin(2 * ph + 0.6) +
+        0.04 * Math.sin(5 * th + 0.3) * Math.sin(3 * ph + 2.1) +
+        0.028 * Math.sin(8 * th + 2.9) * Math.sin(6 * ph + 0.8);
+      const s = 1 + n;
+      pos.setXYZ(i, x * s, y * s, z * s);
+    }
+    g.computeVertexNormals();
+    return g;
+  }, []);
 
   // Door mesh window: fine perforated-screen dots, like the real door
   // (holes ~1-2 mm, much smaller than the 12.2 cm wavelength — the mesh
@@ -510,11 +584,26 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
       <directionalLight position={[-2, 1, 6]} intensity={0.5} color="#FFE8C0" />
       <pointLight position={[0, 2.5, 2.5]} intensity={0.7} color="#7CC4FF" distance={12} />
       {/* Warm interior light: the cavity (and the food through the mesh) must
-          never read as a black hole. Loop-4: 1.5 -> 2.0 — with the door face
-          now a real opening (strips around the mesh, not a solid box) the
-          light has to carry the turntable + food through the mesh, like the
-          reference interior photo (grey lit cavity, plate clearly visible). */}
-      <pointLight position={[CAVITY_X, 0.6, 0.3]} intensity={2.0} color="#FFE8C0" distance={5} />
+          never read as a black hole. Fix pass #2 (judge fail): the v1 light
+          (intensity 2.0, no fixture, flat #3F454B liner) left the cavity a
+          uniform unlit grey box. Now there is a real LAMP — a warm emissive
+          fixture on the cavity's right wall (where real microwaves put it),
+          clearly visible when the door opens — plus a 3x stronger point
+          light at the lamp so the walls show genuine falloff (bright near
+          the lamp, darker toward the floor/corners), and a brushed-texture
+          liner (cavityTexture) instead of flat grey. */}
+      <pointLight position={[0.65, 0.5, 0.3]} intensity={6} color="#FFE8C0" distance={5} decay={2} />
+      {/* lamp fixture: warm emissive cover on the right cavity wall */}
+      <mesh position={[0.86, 0.45, 0.3]}>
+        <boxGeometry args={[0.05, 0.5, 0.26]} />
+        <meshStandardMaterial
+          color="#FFF2DC"
+          roughness={0.4}
+          metalness={0}
+          emissive="#FFE8C0"
+          emissiveIntensity={2.2}
+        />
+      </mesh>
 
       {/* Kitchen context (Bos rule 5 Dec 10:38 — educational content must
           NEVER sit on a plain black/dark void; every frame needs real
@@ -572,6 +661,19 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         <boxGeometry args={[4.1, 0.15, 2.7]} />
         <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
       </mesh>
+      {/* Fix pass #2: thin white front lip closing the slot above the door.
+          The door-top shortening (item 4) left a 0.05 horizontal slot
+          between the door top (world 0.8825) and the top-band bottom
+          (0.9325), and the LIT cavity + lamp shone through it as a grey
+          band above the closed door in stills f0/f192/f336. This lip
+          (y 0.8605..0.9325, only 0.02 deep, flush with the body front
+          plane) closes the slot with white enamel. It is deliberately a
+          shallow front lip, NOT a taller top band: a taller band would
+          protrude into the cavity and cover the ceiling liner. */}
+      <mesh position={[0, 0.8965, 1.34]} castShadow>
+        <boxGeometry args={[4.1, 0.072, 0.02]} />
+        <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
+      </mesh>
       <mesh position={[0, -1.1075, 0]} castShadow receiveShadow>
         <boxGeometry args={[4.1, 0.15, 2.7]} />
         <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
@@ -594,40 +696,78 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
       </mesh>
 
-      {/* Cavity liner (dark, faces inward). F5 fix loop #2: every liner
+      {/* Cavity liner (faces inward). F5 fix loop #2: every liner
           plane was COPLANAR with a body-panel face (floor y=-1.0325 ==
           bottom-panel top, ceiling == top-panel bottom, walls == side
           panel / divider faces) — the z-fighting read as a jagged black
           zigzag on the cavity floor in still-f84/f418. Each plane is now
-          offset 0.005 inward so no two faces share a plane. */}
+          offset 0.005 inward so no two faces share a plane.
+          Fix pass #2: flat #3F454B -> brushed-steel cavityTexture + the
+          lamp above, so the cavity reads as a LIT metal box with visible
+          wall detail and light falloff, not an empty grey box. */}
       <mesh position={[-0.5, -1.0275, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[2.8, 2.55]} />
-        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+        <meshStandardMaterial map={cavity} color="#FFFFFF" roughness={0.85} metalness={0.1} envMapIntensity={0.4} />
       </mesh>
       <mesh position={[-0.5, 0.9275, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[2.8, 2.55]} />
-        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+        <meshStandardMaterial map={cavity} color="#FFFFFF" roughness={0.85} metalness={0.1} envMapIntensity={0.4} />
       </mesh>
       <mesh position={[-0.5, -0.05, -1.19]}>
         <planeGeometry args={[2.8, 1.965]} />
-        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+        <meshStandardMaterial map={cavity} color="#FFFFFF" roughness={0.85} metalness={0.1} envMapIntensity={0.4} />
       </mesh>
       <mesh position={[-1.895, -0.05, 0]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[2.55, 1.965]} />
-        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+        <meshStandardMaterial map={cavity} color="#FFFFFF" roughness={0.85} metalness={0.1} envMapIntensity={0.4} />
       </mesh>
       <mesh position={[0.895, -0.05, 0]} rotation={[0, -Math.PI / 2, 0]}>
         <planeGeometry args={[2.55, 1.965]} />
-        <meshStandardMaterial color={C.cavity} roughness={0.9} metalness={0} />
+        <meshStandardMaterial map={cavity} color="#FFFFFF" roughness={0.85} metalness={0.1} envMapIntensity={0.4} />
       </mesh>
 
       {/* Glass turntable inside the cavity (visible when the door opens and
           the plate is out). Rotates only while the door is closed at the
-          start (the "heating" beat). */}
-      <mesh position={[CAVITY_X, -1.0025, CAVITY_Z]} rotation={[0, turntableRot, 0]} castShadow={false}>
-        <cylinderGeometry args={[1.0, 1.0, 0.05, 48]} />
-        <meshStandardMaterial color={C.turntable} roughness={0.1} metalness={0} transparent opacity={0.45} />
-      </mesh>
+          start (the "heating" beat). Fix pass #2: the v1 disc was a flat
+          semi-transparent grey pancake. Now it has concentric-ridge glass
+          texture, a raised glossy rim ring that catches the lamp, and a
+          centre hub — a glass platter, not a grey disc. */}
+      <group position={[CAVITY_X, -1.0025, CAVITY_Z]} rotation={[0, turntableRot, 0]}>
+        <mesh castShadow={false}>
+          <cylinderGeometry args={[1.0, 1.0, 0.05, 48]} />
+          <meshStandardMaterial
+            map={turntableTex}
+            color="#FFFFFF"
+            roughness={0.12}
+            metalness={0}
+            transparent
+            opacity={0.62}
+            envMapIntensity={1.2}
+          />
+        </mesh>
+        <mesh position={[0, 0.03, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow={false}>
+          <torusGeometry args={[0.97, 0.035, 12, 64]} />
+          <meshStandardMaterial
+            color="#E8F2F8"
+            roughness={0.08}
+            metalness={0}
+            transparent
+            opacity={0.85}
+            envMapIntensity={1.4}
+          />
+        </mesh>
+        <mesh position={[0, 0.035, 0]} castShadow={false}>
+          <cylinderGeometry args={[0.16, 0.2, 0.05, 24]} />
+          <meshStandardMaterial
+            color="#B9CBD8"
+            roughness={0.25}
+            metalness={0}
+            transparent
+            opacity={0.8}
+            envMapIntensity={1.0}
+          />
+        </mesh>
+      </group>
 
       {/* Ventilation slots: BOTH sides (D5 fix loop #1 — the v1 right side
           was plain grey in the side still).
@@ -734,17 +874,24 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
           — the real oven opens with the push-tab above. Hinge on the
           LEFT edge; rotates open ~80 deg. */}
       <group position={HINGE} rotation={[0, doorA, 0]}>
-        {/* rails (white frame around the black door face) */}
-        <mesh position={[0.0492, 0, 0.06]} castShadow>
-          <boxGeometry args={[0.0984, 2.265, 0.12]} />
+        {/* rails (white frame around the black door face).
+            Fix pass #2 (NEW judge defect): the v1 door top sat exactly at
+            the roofline (local y 1.1325 = world 1.0825). When the door is
+            open the free top corner swings to z ~4.7, close to the camera,
+            and perspective lifts it ~49 px ABOVE the roofline at f418
+            (measured by projecting the real camera rig — see
+            /tmp/door_projection.py). The door top is now local y 0.9325
+            (world 0.8825, 0.20 below the roofline): the free corner
+            projects 22+ px BELOW the roofline at every open frame
+            (f84/f418/f425/f444 verified numerically). The white top rail
+            is deleted — the exposed white top band behind it reads as the
+            same white band when the door is closed. */}
+        <mesh position={[0.0492, -0.1, 0.06]} castShadow>
+          <boxGeometry args={[0.0984, 2.065, 0.12]} />
           <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
         </mesh>
-        <mesh position={[3.3682, 0, 0.06]} castShadow>
-          <boxGeometry args={[0.0451, 2.265, 0.12]} />
-          <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
-        </mesh>
-        <mesh position={[1.722, 1.0215, 0.06]} castShadow>
-          <boxGeometry args={[3.2472, 0.222, 0.12]} />
+        <mesh position={[3.3682, -0.1, 0.06]} castShadow>
+          <boxGeometry args={[0.0451, 2.065, 0.12]} />
           <meshStandardMaterial color={C.enamel} roughness={0.42} metalness={0.1} envMapIntensity={0.55} />
         </mesh>
         <mesh position={[1.722, -0.9649, 0.06]} castShadow>
@@ -802,7 +949,10 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
       {/* Plate + food + molecules + steam (one group, slides in/out). */}
       <group position={[px, py, pz]}>
         {/* ceramic plate: white disc + rim. X-ray fade during the plate beat
-            so the (almost absent) water inside it becomes visible. */}
+            so the (almost absent) water inside it becomes visible.
+            Fix pass #2: the rim was a thin 0.045 tube that vanished against
+            the white counter — now a 0.06 tube plus a shallow groove ring so
+            the rim reads as a distinct plate edge under the food. */}
         <mesh castShadow receiveShadow>
           <cylinderGeometry args={[PLATE_R, PLATE_R, 0.1, 48]} />
           <meshStandardMaterial
@@ -814,7 +964,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
           />
         </mesh>
         <mesh position={[0, 0.05, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.82, 0.045, 12, 48]} />
+          <torusGeometry args={[0.82, 0.06, 12, 48]} />
           <meshStandardMaterial
             color={C.plateWhite}
             roughness={0.3}
@@ -823,14 +973,30 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
             opacity={1 - 0.55 * cut}
           />
         </mesh>
-        {/* food mound: warm orange-brown, fades during the plate beat so the
-            interior molecules show (same cutaway pattern as P19's hull). */}
-        <mesh position={[0, 0.1, 0]} scale={[1, 0.55, 1]} castShadow>
-          <sphereGeometry args={[0.65, 32, 24]} />
+        <mesh position={[0, 0.052, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.66, 0.015, 8, 48]} />
           <meshStandardMaterial
-            color={C.foodOrange}
-            roughness={0.9}
+            color="#DCD8CF"
+            roughness={0.4}
             metalness={0}
+            transparent
+            opacity={1 - 0.55 * cut}
+          />
+        </mesh>
+        {/* food mound: warm orange-brown, fades during the plate beat so the
+            interior molecules show (same cutaway pattern as P19's hull).
+            Fix pass #2 (judge fail): the v1 mound was a SMOOTH textureless
+            dome — it never read as food. Now a displaced lumpy geometry +
+            blotchy food texture (golden / toasted / sauce variation) +
+            gloss (roughness 0.9 -> 0.55) so it reads as a hot sauced mound
+            first, with the dipoles as a detail on it. */}
+        <mesh position={[0, 0.1, 0]} scale={[1, 0.55, 1]} castShadow geometry={moundGeo}>
+          <meshStandardMaterial
+            map={foodTex}
+            color="#FFFFFF"
+            roughness={0.55}
+            metalness={0}
+            envMapIntensity={0.7}
             transparent
             opacity={1 - 0.65 * cut}
           />
@@ -838,28 +1004,36 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         {/* three small lumps on the mound so it reads as food, not a ball */}
         {[[0.3, 0.32, 0.15], [-0.28, 0.3, 0.2], [0.05, 0.36, -0.25]].map(([x, y, z], i) => (
           <mesh key={i} position={[x, y, z]} castShadow={false}>
-            <sphereGeometry args={[0.22, 16, 16]} />
+            <sphereGeometry args={[0.19, 16, 16]} />
             <meshStandardMaterial
+              map={foodTex}
               color={C.foodDark}
-              roughness={0.9}
+              roughness={0.6}
               metalness={0}
               transparent
               opacity={1 - 0.65 * cut}
             />
           </mesh>
         ))}
-        {/* surface dipoles: spin fast when the waves hit */}
+        {/* surface dipoles: spin fast when the waves hit.
+            Fix pass #2: the v1 dipoles FLOATED above the mound (placed on a
+            0.68 sphere while the squashed mound surface is an ellipsoid) and
+            dominated the hook frame. Now they sit ON the ellipsoid surface
+            (0.66 / 0.38 semi-axes, nestled into the food) and are 0.55x /
+            0.6 opacity before the waves hit, ramping to full only once the
+            waves start — at f0 the viewer sees FOOD with a detail on it. */}
         {SURFACE_DIPOLES.map(([theta, phi], i) => {
-          const r = 0.68;
-          const x = r * Math.sin(theta) * Math.sin(phi);
-          const y = 0.1 + r * Math.cos(theta);
-          const z = r * Math.sin(theta) * Math.cos(phi);
+          const x = 0.66 * Math.sin(theta) * Math.sin(phi);
+          const y = 0.1 + 0.38 * Math.cos(theta);
+          const z = 0.66 * Math.sin(theta) * Math.cos(phi);
           return (
             <Dipole
               key={i}
               pos={[x, y, z]}
               spin={phase + i * 0.7}
               axis={i % 2 === 0 ? "y" : "x"}
+              scale={molK}
+              opacity={molO}
             />
           );
         })}
@@ -873,7 +1047,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         {PLATE_DIPOLES.map(([x, y, z], i) => (
           <Dipole key={i} pos={[x, y, z]} spin={0.4 * i} axis="y" dim opacity={0.95 * cut} />
         ))}
-        <Steam t={t} level={steam} />
+        <Steam t={t} level={steam} camAngle={camAngle} />
       </group>
 
       <WaveRings t={t} on={wavesOn} />

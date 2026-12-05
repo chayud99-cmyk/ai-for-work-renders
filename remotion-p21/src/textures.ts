@@ -210,6 +210,186 @@ export function backsplashTexture() {
   return backsplashCache;
 }
 
+// ------------------------------------------------- cavity liner (P21) ----
+// Fix pass #2 (5 Dec): the v1 liner was a FLAT uniform #3F454B — no lamp,
+// no texture, no falloff, so the open cavity read as an empty grey box.
+// Brushed powder-coat steel: vertical brushed streaks + speckle + large
+// soft mottling, so the walls have visible detail under the interior lamp
+// instead of one flat grey. Base kept mid-grey; the lamp + stronger point
+// light (P21.tsx) supply the falloff.
+function drawCavity(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const rnd = mulberry32(2105);
+  ctx.fillStyle = "#6B7176";
+  ctx.fillRect(0, 0, w, h);
+  // large soft mottling (tonal drift, not flat)
+  for (let i = 0; i < 22; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const r = 60 + rnd() * 180;
+    const tint = rnd() > 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.07)";
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, tint);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // vertical brushed streaks
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * w;
+    const y0 = rnd() * h;
+    const len = 20 + rnd() * 120;
+    const a = 0.03 + rnd() * 0.07;
+    ctx.strokeStyle = rnd() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+    ctx.lineWidth = 1 + rnd() * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y0);
+    ctx.lineTo(x + (rnd() - 0.5) * 3, y0 + len);
+    ctx.stroke();
+  }
+  // speckle
+  for (let i = 0; i < 1400; i++) {
+    const a = 0.02 + rnd() * 0.04;
+    ctx.fillStyle = rnd() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+    ctx.fillRect(rnd() * w, rnd() * h, 1.5, 1.5);
+  }
+}
+
+let cavityCache: THREE.CanvasTexture | null = null;
+
+export function cavityTexture() {
+  if (cavityCache) return cavityCache;
+  const { c, ctx } = makeCanvas(512, 512);
+  drawCavity(ctx, 512, 512);
+  cavityCache = toTexture(c, true);
+  return cavityCache;
+}
+
+// --------------------------------------------- glass turntable (P21) ----
+// Fix pass #2: the v1 turntable was a flat semi-transparent grey disc.
+// Real glass turntables have concentric ridges + a centre hub. Rings are
+// drawn on the disc's top face so the empty cavity shows a glass platter
+// with structure, not a grey pancake.
+function drawTurntable(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const rnd = mulberry32(2105);
+  const cx = w / 2;
+  const cy = h / 2;
+  ctx.fillStyle = "#DCE9F2";
+  ctx.fillRect(0, 0, w, h);
+  // concentric ridges, stronger toward the rim
+  for (let r = 18; r < w / 2; r += 14) {
+    const a = 0.10 + (r / (w / 2)) * 0.16;
+    ctx.strokeStyle = `rgba(90,110,130,${a})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255,255,255,${0.10 + (r / (w / 2)) * 0.12})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // faint radial spokes (moulded glass)
+  for (let i = 0; i < 48; i++) {
+    const ang = (i / 48) * Math.PI * 2 + rnd() * 0.05;
+    ctx.strokeStyle = `rgba(90,110,130,${0.05 + rnd() * 0.05})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * 26, cy + Math.sin(ang) * 26);
+    ctx.lineTo(cx + Math.cos(ang) * (w / 2 - 4), cy + Math.sin(ang) * (w / 2 - 4));
+    ctx.stroke();
+  }
+  // centre hub shading
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 30);
+  g.addColorStop(0, "rgba(70,90,110,0.35)");
+  g.addColorStop(1, "rgba(70,90,110,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(cx - 30, cy - 30, 60, 60);
+}
+
+let turntableCache: THREE.CanvasTexture | null = null;
+
+export function turntableTexture() {
+  if (turntableCache) return turntableCache;
+  const { c, ctx } = makeCanvas(512, 512);
+  drawTurntable(ctx, 512, 512);
+  turntableCache = toTexture(c, true);
+  return turntableCache;
+}
+
+// ------------------------------------------------------ food mound (P21) ----
+// Fix pass #2: the v1 mound was ONE flat #C67A2E — a smooth textureless
+// dome. Real hot food (mashed / sauced mound) has colour variation:
+// golden patches, darker toasted spots, sauce sheen variation, flecks.
+// Blotchy warm canvas mapped on the displaced mound so it reads as FOOD
+// first and the molecule dipoles sit on it as a detail.
+function drawFood(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const rnd = mulberry32(2105);
+  ctx.fillStyle = "#C67A2E";
+  ctx.fillRect(0, 0, w, h);
+  // large golden / brown blotches
+  const blotch = (tint: string, n: number, rMin: number, rMax: number, aMax: number) => {
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * w;
+      const y = rnd() * h;
+      const r = rMin + rnd() * (rMax - rMin);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, tint.replace("A", String(0.25 + rnd() * aMax)));
+      g.addColorStop(1, tint.replace("A", "0"));
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  };
+  blotch("rgba(240,180,92,A)", 26, 30, 110, 0.45); // golden highlights
+  blotch("rgba(168,95,31,A)", 30, 24, 90, 0.5); // darker toasted
+  blotch("rgba(138,78,22,A)", 16, 14, 46, 0.5); // deep brown spots
+  blotch("rgba(255,214,140,A)", 14, 10, 34, 0.4); // pale glossy spots
+  // small dark flecks (crust / seasoning)
+  for (let i = 0; i < 700; i++) {
+    const a = 0.10 + rnd() * 0.25;
+    ctx.fillStyle = rnd() > 0.6 ? `rgba(90,50,20,${a})` : `rgba(60,35,15,${a})`;
+    const s = 1 + rnd() * 3;
+    ctx.fillRect(rnd() * w, rnd() * h, s, s);
+  }
+  // fine speckle
+  for (let i = 0; i < 1600; i++) {
+    const a = 0.03 + rnd() * 0.05;
+    ctx.fillStyle = rnd() > 0.5 ? `rgba(255,220,150,${a})` : `rgba(80,45,15,${a})`;
+    ctx.fillRect(rnd() * w, rnd() * h, 1.6, 1.6);
+  }
+}
+
+let foodCache: THREE.CanvasTexture | null = null;
+
+export function foodTexture() {
+  if (foodCache) return foodCache;
+  const { c, ctx } = makeCanvas(512, 256);
+  drawFood(ctx, 512, 256);
+  foodCache = toTexture(c, true);
+  return foodCache;
+}
+
+// ----------------------------------------------------------- steam (P21) ----
+// Fix pass #2: the v1 steam was solid SPHERES with emissive white — they
+// shaded as grey balls in a vertical column. Real steam is a soft sprite:
+// bright core fading radially to transparent, no hard edge, no shading.
+// One radial-gradient alpha texture, reused by every steam sprite.
+let steamCache: THREE.CanvasTexture | null = null;
+
+export function steamTexture() {
+  if (steamCache) return steamCache;
+  const { c, ctx } = makeCanvas(128, 128);
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,0.95)");
+  g.addColorStop(0.5, "rgba(255,255,255,0.5)");
+  g.addColorStop(0.8, "rgba(255,255,255,0.15)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  steamCache = toTexture(c, false);
+  return steamCache;
+}
+
 // Vertical gradient overlay for the wall: dark #12291F at the top fading
 // to transparent — smooth, single-instance (no repeat), so it cannot band.
 let wallGradientCache: THREE.CanvasTexture | null = null;
