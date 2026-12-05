@@ -18,6 +18,8 @@ export const C = {
   hairLight: "#7A4E2C",
   hairDeep: "#241608",
   paper: "#FFFFFF",
+  paperTop: "#F8F4E8", // realism round 2: bit top face — warm off-white, not pure white
+  paperShade: "#D8D0B8", // realism round 2: bit folded face — darker warm grey
   chargeBlue: "#66AAFF",
   chargePlus: "#FFD76A",
   ink: "#10202E",

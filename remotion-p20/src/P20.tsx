@@ -17,20 +17,24 @@
 //   the comb — the charge state is shown ONLY by the blue halo around
 //   the comb + the "-" signs, so the comb reads black in every still
 //   including t=14. No raised slab on the spine (loop-2 grey bar defect).
-// - Hair bundle at x=+1.2: NO solid dome. ~100 individual curved strand
-//   tubes (loop 3 rebuild) lying on the table as a lock of hair: strands
+// - Hair bundle at x=+1.2: NO solid dome. ~150 individual curved strand
+//   tubes (round 2 rebuild) lying on the table as a lock of hair: strands
 //   run lengthwise (+x, the rub direction) with varied lengths, varied
 //   arch heights, lateral waviness and loose ends spilling past both
 //   ends. The silhouette is the irregular top of the tallest strands,
-//   not a smooth dome. Strand radius 0.016-0.024, per-strand colour
-//   (light highlight / deep shadow strands) + roughness 0.6-0.9,
-//   self-shadowing, ~8% stray strands at odd angles. Strands
-//   individually visible at 360 px.
+//   not a smooth dome. Strand radius 0.013-0.019 (round 1's 0.016-0.024
+//   read as rope/licorice), per-strand colour (light highlight / deep
+//   shadow strands) + roughness 0.6-0.9, self-shadowing, ~8% stray
+//   strands at odd angles + 15 ultra-fine flyaways (radius 0.007-0.010)
+//   arcing out of the lock. Strands individually visible at 360 px.
 // - Paper bits: 12 small white curled slivers (0.12 x 0.08, two halves
-//   folded 10-20° along the long axis, thickness 0.010-0.016) scattered
+//   folded 25-35° along the long axis, thickness 0.014-0.020, two-tone:
+//   top face warm off-white, folded face darker warm grey) scattered
 //   on the table under the comb's path; they leap to the teeth at
 //   3.50-4.88 (fluttering as they arc up), dangle while the comb lifts,
-//   and fall back at the CTA (micro-loop).
+//   and fall back at the CTA (micro-loop). Stuck bits straddle the tooth
+//   line (z ~0.01, not pasted in front at 0.06) with a tiny soft shadow
+//   under each one, so they read as wedged between the teeth.
 // - NO hand model (P19 precedent: held objects float with a subtle glow).
 //
 // MATERIAL LESSONS from the P19 pilot (do not regress):
@@ -91,21 +95,22 @@ const BITS = Array.from({ length: 12 }, (_, i) => {
   return { hx, hz, hrot, ax, ay, leapAt: 3.5 + i * 0.08, fallAt: 17.72 + i * 0.05 };
 });
 
-// ---- Hair: ~100 individual strand tubes forming a lock of hair lying
-// on the table (loop 3 rebuild — the solid dome is GONE; realism loop:
-// thicker tubes, wider z spread, per-strand colour/roughness, strays). ----
+// ---- Hair: ~150 individual strand tubes forming a lock of hair lying
+// on the table (round 2 rebuild — round 1's 0.016-0.024 radius read as
+// rope/licorice sticks; thinner + more strands = hair, not cables).
 // Strands run lengthwise (+x, the rub direction), in 4 stacked layers, with
 // varied start/end x (loose ends spill past both ends of the lock), varied
 // arch height (0.05-0.20), lateral waviness and end fan in z. The visible
 // silhouette is the irregular top of the tallest strands — no smooth dome,
-// no shell ridges, no sideways points. Strand radius 0.016-0.024 (was
-// 0.011-0.017): at the video camera 1 world unit ≈ 220 px, so a strand is
-// ~7-10 px wide at full res and ~2-3 px at 360 px phone scale — individually
-// readable instead of merging into a solid mass.
+// no shell ridges, no sideways points. Strand radius 0.013-0.019: at the
+// video camera 1 world unit ≈ 220 px, so a strand is ~3-4 px wide at full
+// res and ~1 px at 360 px phone scale — fine grain that reads as hair
+// texture instead of separate thick ropes.
 // Hair top ≈ TABLE_Y + 0.02 + 3*0.045 + 0.20 = TABLE_Y + 0.355 (-1.545)
 // — UNCHANGED: the comb rub pose dips the teeth to -1.59 and depends on it.
-const N_HAIR = 100;
-const HAIR_STRANDS: { geo: TubeGeometry; color: string; rough: number; phase: number; stray: boolean }[] =
+type HairStrand = { geo: TubeGeometry; color: string; rough: number; phase: number; stray: boolean };
+const N_HAIR = 150;
+const HAIR_STRANDS: HairStrand[] =
   Array.from({ length: N_HAIR }, (_, i) => {
     const layer = i % 4;
     // ~8% stray strands: spill out past the lock's z band at odd angles.
@@ -141,7 +146,7 @@ const HAIR_STRANDS: { geo: TubeGeometry; color: string; rough: number; phase: nu
       geo: new TubeGeometry(
         new CatmullRomCurve3(pts),
         24,
-        0.016 + rnd(i + 700) * 0.008,
+        0.013 + rnd(i + 700) * 0.006,
         6,
         false,
       ),
@@ -149,6 +154,46 @@ const HAIR_STRANDS: { geo: TubeGeometry; color: string; rough: number; phase: nu
       rough: 0.6 + rnd(i + 850) * 0.3,
       phase,
       stray,
+    };
+  });
+
+// ---- Flyaways: 15 ultra-fine strands (radius 0.007-0.010) arcing out of
+// the lock at odd angles — the fine texture that makes the lock read as
+// hair instead of a bundle of ropes. Layers 0-2 only with arch <= 0.18,
+// so their tops stay at or below -1.61, under the -1.545 hair top. ----
+const N_FLY = 15;
+const HAIR_FLYAWAYS: HairStrand[] =
+  Array.from({ length: N_FLY }, (_, i) => {
+    const layer = i % 3;
+    const dir = rnd(i + 1100) < 0.5 ? -1 : 1;
+    const z0 = dir * (0.3 + rnd(i + 1110) * 0.25);
+    const x0 = HAIR_X - 0.85 + rnd(i + 1120) * 0.25;
+    const x1 = HAIR_X + 0.5 + rnd(i + 1130) * 0.45;
+    const arch = 0.06 + rnd(i + 1140) * 0.12; // max 0.18
+    const yBase = TABLE_Y + 0.02 + layer * 0.045;
+    const wob = (rnd(i + 1150) - 0.5) * 0.34;
+    const zFan = dir * (0.15 + rnd(i + 1160) * 0.25);
+    const phase = rnd(i + 1170) * 2 * Math.PI;
+    const pts: Vector3[] = [];
+    const NSEG = 6;
+    for (let s = 0; s <= NSEG; s++) {
+      const u = s / NSEG;
+      pts.push(
+        new Vector3(
+          x0 + (x1 - x0) * u,
+          yBase + arch * Math.sin(Math.PI * u),
+          z0 + wob * Math.sin(u * Math.PI * 2 + phase) + zFan * u,
+        ),
+      );
+    }
+    const cr = rnd(i + 1180);
+    const color = cr < 0.4 ? C.hairLight : cr < 0.7 ? C.hairStrand : C.hair;
+    return {
+      geo: new TubeGeometry(new CatmullRomCurve3(pts), 24, 0.007 + rnd(i + 1190) * 0.003, 5, false),
+      color,
+      rough: 0.5 + rnd(i + 1200) * 0.25,
+      phase,
+      stray: true,
     };
   });
 
@@ -219,17 +264,27 @@ const combPose = (A: Record<string, number>, t: number): CombPose => {
   return lerp(LIFT, HOVER, easeOut((t - A.cta_w) / (A.end_last - A.cta_w)));
 };
 
-// ---- Paper bits: curled slivers, not flat boxes (realism loop). ----
+// ---- Paper bits: curled slivers, not flat boxes (realism round 2). ----
 // Each bit is two thin halves folded along its long (x) axis into a
-// shallow tent (fold 10-20° per bit) with its own thickness 0.010-0.016 —
-// a real torn paper scrap curls; a flat box reads as a white rectangle.
-// Geometry is per-bit (12 variants), built once at module level.
-const BIT_GEOS: { left: { w: number; t: number; fold: number }; right: { w: number; t: number; fold: number } }[] =
-  Array.from({ length: 12 }, (_, i) => {
-    const fold = (10 + rnd(i + 500) * 10) * (Math.PI / 180);
-    const t = 0.01 + rnd(i + 600) * 0.006;
-    return { left: { w: 0.06, t, fold }, right: { w: 0.06, t, fold } };
-  });
+// VISIBLE tent (fold 25-35° per half — round 1's 10-20° was invisible at
+// video scale) with its own thickness 0.014-0.020. The two halves are
+// two-tone (warm off-white top face, darker warm-grey folded face) and
+// have unequal widths + a slight end skew, so the outline is an irregular
+// scrap, not a sharp white rectangle. Geometry is per-bit (12 variants),
+// built once at module level.
+const BIT_GEOS: {
+  left: { w: number; t: number; fold: number };
+  right: { w: number; t: number; fold: number };
+  twist: number;
+}[] = Array.from({ length: 12 }, (_, i) => {
+  const foldL = (25 + rnd(i + 500) * 10) * (Math.PI / 180);
+  const foldR = (25 + rnd(i + 550) * 10) * (Math.PI / 180);
+  const t = 0.014 + rnd(i + 600) * 0.006;
+  const wL = 0.05 + rnd(i + 650) * 0.02;
+  const wR = 0.05 + rnd(i + 700) * 0.02;
+  const twist = (rnd(i + 750) - 0.5) * 0.12; // slight end skew — no square ends
+  return { left: { w: wL, t, fold: foldL }, right: { w: wR, t, fold: foldR }, twist };
+});
 
 // ---- Paper-bit world position: table -> leap to teeth -> dangle -> fall ----
 // rotX is the bit's pitch (0.15 resting tilt); during the leap the bit
@@ -243,12 +298,15 @@ const bitPos = (
 ): { x: number; y: number; z: number; rot: number; rotX: number } => {
   const home = { x: b.hx, y: TABLE_Y + 0.02, z: b.hz, rot: b.hrot };
   // Stuck: ride the comb (local attach offset, rotated by comb rot).
+  // z 0.01 (round 2): the bit STRADDLES the tooth line so the teeth pass
+  // through its middle — it reads as wedged between the teeth, not pasted
+  // over them (round 1's z 0.06 put it in front of the teeth).
   const cos = Math.cos(pose.rot);
   const sin = Math.sin(pose.rot);
   const stuck = {
     x: pose.x + b.ax * cos - b.ay * sin,
     y: pose.y + b.ax * sin + b.ay * cos,
-    z: 0.06,
+    z: 0.01,
     rot: b.hrot * 0.3 + 0.25 * Math.sin(t * 3 + i * 1.3), // dangle wobble
   };
   if (t < b.leapAt) return { ...home, rotX: 0.15 };
@@ -355,15 +413,44 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
           <meshBasicMaterial color="#140D06" transparent opacity={e.o} depthWrite={false} />
         </mesh>
       ))}
+      {/* Soft contact shadow under the COMB (realism round 2): the key
+          light's real shadow streaks far to the left when the comb is high,
+          so without this the comb reads as floating over a scratch on the
+          table. A soft dark ellipse on the table that TRACKS the comb's x
+          (same technique as the hair contact shadow) grounds it at every
+          pose. Opacity/scale follow the comb's height above the table:
+          strongest + tightest when low, weaker + wider when high. The real
+          streak shadow (with its tooth pattern) is untouched. */}
+      {[
+        { s: 1.0, o: 0.13 },
+        { s: 0.62, o: 0.22 },
+      ].map((e, k) => {
+        const hAbove = pose.y - TABLE_Y; // 0.48 (LOW) .. 1.35 (LIFT)
+        const hF = clamp01((1.35 - hAbove) / (1.35 - 0.48)); // 1 low, 0 high
+        const op = e.o * (0.65 + 0.35 * hF);
+        const sc = e.s * (1 + 0.25 * (1 - hF));
+        return (
+          <mesh
+            key={k}
+            position={[pose.x, TABLE_Y + 0.0035 + k * 0.0004, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            scale={[sc, 0.18 * sc, 1]}
+          >
+            <circleGeometry args={[1, 32]} />
+            <meshBasicMaterial color="#140D06" transparent opacity={op} depthWrite={false} />
+          </mesh>
+        );
+      })}
 
-      {/* Hair lock: ~100 individual strand tubes, NO solid dome (loop 3).
+      {/* Hair lock: ~150 individual strand tubes + 15 flyaways, NO solid dome (loop 3).
           The mass IS the strands — irregular silhouette, loose ends.
-          Realism loop: thicker tubes, per-strand colour (light highlight /
-          deep shadow strands) + roughness 0.6-0.9, castShadow +
-          receiveShadow for self-shadowing between strands, and a small
-          flex while the comb rubs through (2.1-3.2 s, physically driven
-          by the rub window — strands dip and shiver as teeth pass). */}
-      {HAIR_STRANDS.map((s, i) => {
+          Round 2: radius 0.013-0.019 (was 0.016-0.024 — read as rope),
+          150 strands (was 100) + 15 ultra-fine flyaways, per-strand colour
+          (light highlight / deep shadow strands) + roughness 0.6-0.9,
+          castShadow + receiveShadow for self-shadowing between strands,
+          and a small flex while the comb rubs through (2.1-3.2 s, physically
+          driven by the rub window — strands dip and shiver as teeth pass). */}
+      {[...HAIR_STRANDS, ...HAIR_FLYAWAYS].map((s, i) => {
         const rub = clamp01((t - 2.1) / 0.15) * clamp01((3.2 - t) / 0.15);
         const dy = -0.015 * rub * (0.5 + 0.5 * Math.sin(t * 13 + s.phase * 2));
         const dz = 0.012 * rub * Math.sin(t * 11 + s.phase);
@@ -442,24 +529,38 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
         />
       </mesh>
 
-      {/* Paper bits: leap / stick / dangle / fall (see bitPos). Realism
-          loop: each bit is two thin halves folded along its long axis
-          into a shallow tent (10-20° per bit, own thickness) — a curled
-          scrap, not a flat white box — and it flutters (rotX/rotZ) while
-          airborne during the leap/fall. */}
+      {/* Paper bits: leap / stick / dangle / fall (see bitPos). Round 2:
+          each bit is two thin halves folded along its long axis into a
+          VISIBLE tent (25-35° per half, own thickness 0.014-0.020) — a
+          curled scrap, not a flat white box — with a two-tone face
+          (warm off-white top, darker warm-grey folded face) + unequal
+          half-widths and a slight end skew, and it flutters (rotX/rotZ)
+          while airborne during the leap/fall. Stuck bits straddle the
+          tooth line (z 0.01) with a tiny soft shadow ellipse just below
+          each one, so they read as wedged between the teeth. */}
       {BITS.map((b, i) => {
         const p = bitPos(A, t, b, i, pose);
         const g = BIT_GEOS[i];
+        const stuckNow = t >= A.bits_stick && t < b.fallAt;
         return (
           <group key={i} position={[p.x, p.y, p.z]} rotation={[p.rotX, 0, p.rot]}>
-            <mesh position={[0, 0, -0.02]} rotation={[g.left.fold, 0, 0]} castShadow>
-              <boxGeometry args={[0.12, g.left.t, 0.04]} />
-              <meshStandardMaterial color={C.paper} roughness={0.7} metalness={0.0} />
+            <mesh position={[0, 0, -g.left.w / 2]} rotation={[g.left.fold, 0, g.twist]} castShadow>
+              <boxGeometry args={[0.12, g.left.t, g.left.w]} />
+              <meshStandardMaterial color={C.paperTop} roughness={0.7} metalness={0.0} />
             </mesh>
-            <mesh position={[0, 0, 0.02]} rotation={[-g.right.fold, 0, 0]} castShadow>
-              <boxGeometry args={[0.12, g.right.t, 0.04]} />
-              <meshStandardMaterial color={C.paper} roughness={0.7} metalness={0.0} />
+            <mesh position={[0, 0, g.right.w / 2]} rotation={[-g.right.fold, 0, g.twist]} castShadow>
+              <boxGeometry args={[0.12, g.right.t, g.right.w]} />
+              <meshStandardMaterial color={C.paperShade} roughness={0.8} metalness={0.0} />
             </mesh>
+            {/* Tiny soft shadow under a stuck bit: a dark ellipse just
+                below the bit, on the tooth row behind it — the contact cue
+                that stops the bit reading as pasted on. Only while stuck. */}
+            {stuckNow && (
+              <mesh position={[0, -0.055, -0.012]} scale={[1, 0.32, 1]}>
+                <circleGeometry args={[0.055, 24]} />
+                <meshBasicMaterial color="#000000" transparent opacity={0.22} depthWrite={false} />
+              </mesh>
+            )}
           </group>
         );
       })}
