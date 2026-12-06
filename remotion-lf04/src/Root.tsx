@@ -4,7 +4,7 @@ import { LF04 } from "./LF04";
 import { LF04Props, Timeline } from "./timeline";
 import { FPS, H, W } from "./timeline";
 
-const EMPTY: Timeline = { fps: FPS, duration_s: 429.667, anchors: {}, words: [] };
+const EMPTY: Timeline = { fps: FPS, duration_s: 405.917, anchors: {}, words: [] };
 
 // Duration comes from the measured timeline (last whisper word + tail), never from an estimate.
 const calc: CalculateMetadataFunction<LF04Props> = async () => {
@@ -16,6 +16,6 @@ const calc: CalculateMetadataFunction<LF04Props> = async () => {
 };
 
 export const Root: React.FC = () => (
-  <Composition id="LF04" component={LF04} width={W} height={H} fps={FPS} durationInFrames={FPS * 429.667}
+  <Composition id="LF04" component={LF04} width={W} height={H} fps={FPS} durationInFrames={FPS * 405.917}
     defaultProps={{ tl: EMPTY }} calculateMetadata={calc} />
 );
