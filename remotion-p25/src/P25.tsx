@@ -550,7 +550,7 @@ const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
           whiteSpace: "nowrap",
         }}
       >
-        3 JAM → 45 MENIT
+        3 JAM → 1 JAM
       </div>
 
       <div style={{ ...pill, top: 300, fontSize: 42, opacity: op("pill-example") }}>
