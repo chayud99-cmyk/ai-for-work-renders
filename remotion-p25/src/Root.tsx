@@ -4,9 +4,9 @@ import { P25 } from "./P25";
 import { P25Props, Timeline } from "./timeline";
 import { FPS, H, W } from "./timeline";
 
-const EMPTY: Timeline = { fps: FPS, duration_s: 24.0, anchors: {}, words: [] };
+const EMPTY: Timeline = { fps: FPS, duration_s: 21.0, anchors: {}, words: [] };
 
-// Duration is FIXED at 24.00 s (576 frames @ 24fps) — the PhysicAI spec.
+// Duration is FIXED at 21.00 s (504 frames @ 24fps) — VOICE FIX v2 2026-12-06 (was 24.00 s).
 // It comes from the timeline file, never from an estimate.
 // Input props (e.g. a verification camera override passed via --props)
 // are preserved through the metadata calculation.
@@ -15,11 +15,11 @@ const calc: CalculateMetadataFunction<P25Props> = async ({ props }) => {
   if (!res.ok) throw new Error("public/timeline.json missing: run build_timeline.py on a real words.json first");
   const tl = (await res.json()) as Timeline;
   if (tl.fps !== FPS) throw new Error(`timeline fps ${tl.fps} != ${FPS}`);
-  if (Math.abs(tl.duration_s - 24.0) > 1e-9) throw new Error(`timeline duration ${tl.duration_s} != 24.00`);
+  if (Math.abs(tl.duration_s - 21.0) > 1e-9) throw new Error(`timeline duration ${tl.duration_s} != 21.00`);
   return { durationInFrames: Math.round(tl.duration_s * FPS), props: { ...props, tl } };
 };
 
 export const Root: React.FC = () => (
-  <Composition id="P25" component={P25} width={W} height={H} fps={FPS} durationInFrames={FPS * 24.0}
+  <Composition id="P25" component={P25} width={W} height={H} fps={FPS} durationInFrames={FPS * 21.0}
     defaultProps={{ tl: EMPTY }} calculateMetadata={calc} />
 );
