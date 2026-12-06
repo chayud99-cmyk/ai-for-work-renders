@@ -1,0 +1,62 @@
+// P24 tokens. Ground is slate blue-grey #2B3547 (bedroom wall) — FRESH
+// (P18 pale teal #D9EFE8, P19 deep sea #0B2233, P20 warm brown #2A1E12,
+// P21 dark green-teal #12291F, P22 warm cream #E8CFA0, P23 muted sage
+// #2E3B33). No webfonts: the runner has no guarantee of Urbanist/DM Mono,
+// so the stack is system sans-serif (DejaVu Sans on ubuntu-24.04).
+export const W = 1080;
+export const H = 1920;
+export const FPS = 24;
+
+export const C = {
+  bg: "#2B3547",
+  wallDark: "#161E2A",
+  tableWood: "#6B4A2F",
+  tableWoodDark: "#54371F",
+  frameWood: "#3A2A1A",
+  frameWoodDark: "#2A1E12",
+  letterCream: "#F5F0E6",
+  letterCreamDim: "#CFC8B8",
+  arrowOrange: "#FF7A1A",
+  arrowOrangeDeep: "#E85D04",
+  rayYellow: "#FFD23F",
+  rayDot: "#FFF3B0",
+  glassTint: "#CFE0EA",
+  steelDark: "#2A2E33",
+  ink: "#10202E",
+  pillWhite: "#FFFFFF",
+  amber: "#FFB020",
+} as const;
+
+export const FONT_S = "Arial, Helvetica, 'DejaVu Sans', sans-serif";
+export type TWord = { i: number; w: string; s: number; e: number };
+export type Anch = Record<string, number>;
+export type Timeline = { fps: number; duration_s: number; anchors: Anch; words: TWord[] };
+export type CamOverride = { angle: number; dist?: number; y?: number; lookY?: number; lookX?: number };
+export type P24Props = {
+  tl: Timeline;
+  // Verification-only camera override (side/broadside gate stills).
+  // Absent in the video render — the video orbit is then used unchanged.
+  cam?: CamOverride;
+};
+
+// Must equal the anchor names in build_timeline.py SPEC.
+export const REQUIRED: string[] = [
+  "hook_start", "hook_end",
+  "payoff_w", "payoff_end",
+  "front_w", "front_end",
+  "ray_w", "ray_end",
+  "number_w", "number_end",
+  "dist_w", "dist_end",
+  "brain_w", "brain_end",
+  "trans_w", "trans_end",
+  "cta_w", "end_last",
+];
+
+// Fail-fast: reading an anchor that is not in timeline.json throws instead of returning NaN.
+export const guard = (a: Anch): Anch =>
+  new Proxy(a, {
+    get: (o, k) => {
+      if (typeof k === "string" && !(k in o)) throw new Error(`timeline.json is missing anchor "${k}"`);
+      return (o as Anch)[k as string];
+    },
+  });
