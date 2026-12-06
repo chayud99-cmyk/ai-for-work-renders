@@ -943,9 +943,13 @@ const Labels: React.FC<{ t: number; a: Record<string, number> }> = ({ t, a }) =>
   const L = (t0: number, t1: number, text: string, style: (op: number) => React.CSSProperties) => (
     <div style={style(win(t, t0, t1))}>{text}</div>
   );
-  // Distance readout: 0 -> 17 m across the tape, then 17 -> 34 m.
-  const dist = t < a.bab4_w ? 0 : t < a.seventeen_w ? interpolate(t, [a.bab4_w, a.seventeen_w], [0, 17], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) : t < a.far34_w ? 17 : interpolate(t, [a.far34_w, a.city_w], [17, 34], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const distOp = win(t, a.bab4_w, a.city_w);
+  // Distance readout: shown ONLY once the tape has reached a stated value.
+  // (Panel run 1: at t=210.5s the badge read "JARAK 12 m" mid-count while
+  // the narration said 34,3 m round trip - a frozen frame mismatches.
+  // The tape still grows 0-17 m visibly, but no intermediate number is
+  // displayed. The 17->34 step has no tape growth behind it, so it steps.)
+  const dist = t < a.far34_w ? 17 : 34;
+  const distOp = win(t, a.seventeen_w, a.city_w);
   // Timer: 0 -> 0,10 s across the 17 m echo, then 0,10 -> 0,20 s for 34 m.
   const tm = t < a.seventeen_w ? 0 : t < a.far34_w ? interpolate(t, [a.seventeen_w, a.far34_w], [0, 0.1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) : t < a.city_w ? interpolate(t, [a.far34_w, a.city_w], [0.1, 0.2], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) : 0.2;
   const tmTxt = tm.toFixed(2).replace(".", ",");
@@ -977,8 +981,10 @@ const Labels: React.FC<{ t: number; a: Record<string, number> }> = ({ t, a }) =>
         </div>
         <div style={{ color: C.pillWhite, fontSize: 26, fontWeight: 700, marginTop: 10, textShadow: "0 2px 10px rgba(0,0,0,0.6)" }}>20 Hz — 20.000 Hz</div>
       </div>
-      {/* hook */}
-      {L(a.bab0_w, a.return_w, "SUARAMU KEMBALI", (op) => titleStyle(op))}
+      {/* hook: the title window starts 0.15s BEFORE t=0 so the fade-in is
+          already complete at frame n=0 (panel 8.c: frame 0 must show the
+          headline; win() with t0=0.02 left it invisible at n=0). */}
+      {L(-0.15, a.return_w, "SUARAMU KEMBALI", (op) => titleStyle(op))}
       {L(a.return_w, a.hook_end, "KAMAR HILANG, LEMBAH MENJAWAB", (op) => labelStyle(op, 44))}
       {/* BAB 1: what sound is */}
       {L(a.shake_w, a.ripple_w, "BUNYI = GUNCANGAN", (op) => labelStyle(op))}
