@@ -4,7 +4,7 @@
  "anchors": {
   "hook_start": 0.0,
   "hook_end": 1.94,
-  "payoff_w": 1.94,
+  "payoff_w": 1.95,
   "payoff_end": 4.44,
   "lock_w": 4.74,
   "lock_end": 7.7,
