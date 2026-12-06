@@ -272,10 +272,10 @@ const CameraRig: React.FC<{ t: number; A: Record<string, number>; cam?: CamOverr
   const K = [0, A.hook_end, A.payoff_w, A.payoff_end, A.front_w, A.front_end, A.ray_w, A.ray_end, A.number_w, A.number_end, A.dist_w, A.dist_end, A.brain_w, A.brain_end, A.trans_w, A.trans_end, A.cta_w, 22.5];
   const angle = cam
     ? cam.angle
-    : interpolate(t, K, [-0.5, -0.5, -0.4, -0.3, 0.0, 0.18, 0.35, 0.35, 0.35, 0.35, -0.05, -0.05, -0.12, -0.12, -0.12, -0.12, -0.12, -0.12]);
+    : interpolate(t, K, [-0.5, -0.44, -0.4, -0.3, 0.0, 0.18, 0.35, 0.35, 0.35, 0.35, -0.05, -0.05, -0.12, -0.25, -0.3, -0.38, -0.42, -0.5]);
   const dist = cam
     ? (cam.dist ?? 15)
-    : interpolate(t, K, [15, 15, 14.5, 14, 13.5, 13, 13.5, 13.5, 13.5, 13.5, 13.5, 14, 14.5, 14.5, 15, 15, 15, 15]);
+    : interpolate(t, K, [15, 14.8, 14.5, 14, 13.5, 13, 13.5, 13.5, 13.5, 13.5, 13.5, 14, 14.5, 14.5, 15, 15, 15, 15]);
   const y = cam
     ? (cam.y ?? 1.9)
     : interpolate(t, K, [1.9, 1.9, 1.9, 1.9, 1.9, 1.9, 2.1, 2.1, 2.1, 2.1, 1.9, 1.9, 1.9, 1.9, 1.9, 1.9, 1.9, 1.9]);
@@ -332,7 +332,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   // Camera azimuth (same table as CameraRig) — the glow sprites yaw with
   // it so they stay face-on through the video's small orbit.
   const K = [0, A.hook_end, A.payoff_w, A.payoff_end, A.front_w, A.front_end, A.ray_w, A.ray_end, A.number_w, A.number_end, A.dist_w, A.dist_end, A.brain_w, A.brain_end, A.trans_w, A.trans_end, A.cta_w, 22.5];
-  const camAngle = interpolate(t, K, [-0.5, -0.5, -0.4, -0.3, 0.0, 0.18, 0.35, 0.35, 0.35, 0.35, -0.05, -0.05, -0.12, -0.12, -0.12, -0.12, -0.12, -0.12]);
+  const camAngle = interpolate(t, K, [-0.5, -0.44, -0.4, -0.3, 0.0, 0.18, 0.35, 0.35, 0.35, 0.35, -0.05, -0.05, -0.12, -0.25, -0.3, -0.38, -0.42, -0.5]);
 
   // Shared materials (as JSX children so the copy can use DoubleSide).
   const wordTex = wordTexture();
