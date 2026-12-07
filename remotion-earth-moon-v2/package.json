@@ -1,0 +1,23 @@
+{
+  "dependencies": {
+    "@react-three/drei": "9.122.0",
+    "@react-three/fiber": "8.18.0",
+    "@remotion/cli": "4.0.481",
+    "@remotion/three": "4.0.481",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "4.0.481",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "@types/three": "0.180.0",
+    "typescript": "^5.5.0"
+  },
+  "name": "compare-4-engines-remotion",
+  "private": true,
+  "scripts": {
+    "render": "remotion render src/index.ts P19 out/p19.mp4 --browser-executable=/home/hatch/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell"
+  },
+  "version": "1.0.0"
+}
