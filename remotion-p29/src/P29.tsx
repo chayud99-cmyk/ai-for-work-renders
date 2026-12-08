@@ -45,7 +45,7 @@ import { useThree } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 import { C, DURATION_S, FPS, guard, type CamOverride, type P29Props, type Timeline } from "./timeline";
-import { glowTexture, plasterTexture, setupEnv, woodTexture } from "./textures";
+import { glowTexture, plasterTexture, setupEnv, skinTexture, woodTexture } from "./textures";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const sstep = (x: number) => {
@@ -292,56 +292,202 @@ const CrumpledBall: React.FC<{ pos: { x: number; y: number; z: number }; t: numb
   );
 };
 
-// ---- Stylised hand: pinch from above (P26/P27 finger pattern, reworked
-// after the f000 still: the old palm-dome + buried fingers read as a
-// mushroom). The group ORIGIN is the grip point (keel top / ball top):
-// palm + wrist rise above it, two fingers converge ONTO it, so the pinch
-// is always visible and never buried inside the object.
-// `open` 0 = pinching (holding), 1 = fingers spread (released).
-const Limb: React.FC<{ from: [number, number, number]; to: [number, number, number]; r: number; color: string }> = ({ from, to, r, color }) => {
-  const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
-  const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  const mid: [number, number, number] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2];
-  const quat = new THREE.Quaternion().setFromUnitVectors(
-    new THREE.Vector3(0, 1, 0),
-    new THREE.Vector3(dx / len, dy / len, dz / len).normalize(),
-  );
+// ---- Realistic hand (hand-fix loop, 8 Dec 2026 — the Bos rejected the
+// v1 hands: "sangat ga real"). Reference: Wikimedia Commons "Pinch-01.jpg"
+// + "Hand with Pin.jpg" (CC0) — a real pinch is thumb pad + index
+// fingertip meeting, the OTHER fingers folded into the palm, knuckles in a
+// row, nails on the back of the fingertips, wrist flowing into a forearm
+// that exits the frame (never a stump ending mid-air).
+// What was wrong in v1 (verified from the render frames f01/f06/f12/f21):
+// only 2 fingers, straight cylinders + ball tips, no joints / curl /
+// nails; palm a featureless ball; wrist a short tube ending mid-air; and
+// the hands PARKED high in frame (y 5.8-6.4) for seconds, dangling.
+// Local frame: origin = grip point, +Y up toward the palm, BACK of the
+// hand faces the camera (+Z), fingers point down (-Y) and curl toward -Z
+// (under the palm). `open` 0 = pinched (holding), 1 = spread (released).
+// `side` +1 = right hand (thumb on -X), -1 = left hand (thumb on +X).
+// `reach` rotates the finger assembly about Z so the fingertips reach
+// sideways (side grip on the plane keel). `armLen` = sleeve length, long
+// enough that the arm always exits the left edge from the worst grip spot.
+const SKIN_R = 0.6;
+
+const SkinMat: React.FC<{ skin: THREE.CanvasTexture }> = ({ skin }) => (
+  <meshStandardMaterial map={skin} color="#FFFFFF" roughness={SKIN_R} metalness={0} />
+);
+
+// One articulated finger: 3 segments with knuckle spheres, tapering radii,
+// progressive curl (proximal < middle < distal). `curl` 0..1 multiplies
+// the base joint angles. Nail on the back (+Z) of the fingertip.
+const Finger: React.FC<{
+  base: [number, number, number];
+  splay: number;
+  scale: number;
+  curl: number;
+  skin: THREE.CanvasTexture;
+}> = ({ base, splay, scale, curl, skin }) => {
+  const L = [0.27, 0.21, 0.17].map((v) => v * scale);
+  const R = [0.082, 0.072, 0.06].map((v) => v * scale);
+  const A = [0.32, 0.48, 0.38].map((v) => v * curl);
   return (
-    <group>
-      <mesh position={mid} quaternion={quat} castShadow={false}>
-        <cylinderGeometry args={[r * 0.85, r, len, 12]} />
-        <meshStandardMaterial color={color} roughness={0.55} metalness={0} />
+    <group position={base} rotation={[0, 0, splay]}>
+      <mesh position={[0, 0, 0]}>
+        <sphereGeometry args={[R[0], 12, 12]} />
+        <SkinMat skin={skin} />
       </mesh>
-      <mesh position={to} castShadow={false}>
-        <sphereGeometry args={[r * 0.95, 12, 12]} />
-        <meshStandardMaterial color={color} roughness={0.55} metalness={0} />
+      <mesh position={[0, -L[0] / 2, 0]}>
+        <cylinderGeometry args={[R[1], R[0], L[0], 12]} />
+        <SkinMat skin={skin} />
       </mesh>
+      <group position={[0, -L[0], 0]} rotation={[A[0], 0, 0]}>
+        <mesh position={[0, 0, 0]}>
+          <sphereGeometry args={[R[1], 12, 12]} />
+          <SkinMat skin={skin} />
+        </mesh>
+        <mesh position={[0, -L[1] / 2, 0]}>
+          <cylinderGeometry args={[R[2], R[1], L[1], 12]} />
+          <SkinMat skin={skin} />
+        </mesh>
+        <group position={[0, -L[1], 0]} rotation={[A[1], 0, 0]}>
+          <mesh position={[0, 0, 0]}>
+            <sphereGeometry args={[R[2], 12, 12]} />
+            <SkinMat skin={skin} />
+          </mesh>
+          <mesh position={[0, -L[2] / 2, 0]}>
+            <cylinderGeometry args={[R[2] * 0.92, R[2], L[2], 12]} />
+            <SkinMat skin={skin} />
+          </mesh>
+          <group position={[0, -L[2], 0]} rotation={[A[2], 0, 0]}>
+            <mesh position={[0, 0, 0]}>
+              <sphereGeometry args={[R[2] * 0.95, 12, 12]} />
+              <SkinMat skin={skin} />
+            </mesh>
+            {/* nail: flattened ellipsoid on the back of the fingertip */}
+            <mesh position={[0, 0.01, R[2] * 0.55]} rotation={[0.35, 0, 0]} scale={[1, 1.25, 0.45]}>
+              <sphereGeometry args={[R[2] * 0.95, 12, 12]} />
+              <meshStandardMaterial color={C.nail} roughness={0.35} metalness={0} />
+            </mesh>
+          </group>
+        </group>
+      </group>
     </group>
   );
 };
 
-const Hand: React.FC<{ x: number; y: number; z: number; open: number; tilt?: number }> = ({ x, y, z, open, tilt = 0 }) => {
-  const s = open; // 0 pinched, 1 spread
-  // fingertips meet at the grip point when pinched, spread apart when open
-  const tipL: [number, number, number] = [-0.05 - s * 0.3, 0.02 + s * 0.12, 0.14];
-  const tipR: [number, number, number] = [0.28 + s * 0.22, 0.02 + s * 0.12, -0.1];
+// Thumb: 2 segments, base on the palm side (thenar), angled across the
+// palm so its tip meets the index fingertip at the grip point when
+// pinched. `curl` 0..1 like Finger.
+const Thumb: React.FC<{
+  base: [number, number, number];
+  side: number;
+  curl: number;
+  skin: THREE.CanvasTexture;
+}> = ({ base, side, curl, skin }) => {
+  const L = [0.24, 0.2];
+  const R = [0.088, 0.072];
+  const A = [0.4, 0.5].map((v) => v * curl);
+  return (
+    <group position={base} rotation={[0.15, 0, side * 0.7]}>
+      <mesh position={[0, 0, 0]}>
+        <sphereGeometry args={[R[0], 12, 12]} />
+        <SkinMat skin={skin} />
+      </mesh>
+      <mesh position={[0, -L[0] / 2, 0]}>
+        <cylinderGeometry args={[R[1], R[0], L[0], 12]} />
+        <SkinMat skin={skin} />
+      </mesh>
+      <group position={[0, -L[0], 0]} rotation={[A[0], 0, 0]}>
+        <mesh position={[0, 0, 0]}>
+          <sphereGeometry args={[R[1], 12, 12]} />
+          <SkinMat skin={skin} />
+        </mesh>
+        <mesh position={[0, -L[1] / 2, 0]}>
+          <cylinderGeometry args={[R[1] * 0.92, R[1], L[1], 12]} />
+          <SkinMat skin={skin} />
+        </mesh>
+        <group position={[0, -L[1], 0]} rotation={[A[1], 0, 0]}>
+          <mesh position={[0, 0, 0]}>
+            <sphereGeometry args={[R[1] * 0.95, 12, 12]} />
+            <SkinMat skin={skin} />
+          </mesh>
+          <mesh position={[0, 0.01, R[1] * 0.55]} rotation={[0.35, 0, 0]} scale={[1, 1.25, 0.45]}>
+            <sphereGeometry args={[R[1] * 1.1, 12, 12]} />
+            <meshStandardMaterial color={C.nail} roughness={0.35} metalness={0} />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+};
+
+const Hand: React.FC<{
+  x: number;
+  y: number;
+  z: number;
+  open: number;
+  tilt?: number;
+  side?: number;
+  reach?: number;
+  armLen?: number;
+  skin: THREE.CanvasTexture;
+}> = ({ x, y, z, open, tilt = 0, side = 1, reach = 0, armLen = 4, skin }) => {
+  const pinch = 1 - open; // 1 = pinched (holding), 0 = open (released)
+  // Per-finger curl factors: index + thumb meet at the grip; the other
+  // fingers stay folded into the palm (a real pinch — see Pinch-01.jpg).
+  // Relaxed open fingers are never straight (curl >= 0.15).
+  const curls = {
+    index: 0.15 + 0.45 * pinch,
+    middle: 0.45 + 0.45 * pinch,
+    ring: 0.45 + 0.45 * pinch,
+    pinky: 0.5 + 0.45 * pinch,
+    thumb: 0.2 + 0.4 * pinch,
+  };
+  // Finger bases along the palm's lower edge (right-hand layout; the
+  // thumb side is mirrored by `side`, fingers are near-symmetric).
+  const fingerBaseY = 0.34;
+  const fingerBaseZ = 0.1;
+  const thumbX = -side * 0.3;
   return (
     <group position={[x, y, z]} rotation={[0, 0, tilt]}>
-      {/* palm */}
-      <mesh position={[0, 0.82, 0]} scale={[1, 0.72, 1.1]} castShadow={false}>
-        <sphereGeometry args={[0.34, 20, 20]} />
-        <meshStandardMaterial color={C.fingerSkin} roughness={0.55} metalness={0} />
+      {/* palm: broad + flat, NOT a ball (v2 loop-1 palm read as an egg) */}
+      <mesh position={[0, 0.52, 0]} scale={[1.25, 0.42, 1.0]}>
+        <sphereGeometry args={[0.3, 20, 20]} />
+        <SkinMat skin={skin} />
       </mesh>
-      {/* wrist / forearm rising out of frame (short — loop #2: the long
-          tube read as a dangling leg, not a wrist) */}
-      <mesh position={[0, 1.18, -0.05]} rotation={[0.12, 0, 0]} castShadow={false}>
-        <cylinderGeometry args={[0.18, 0.21, 0.55, 14]} />
-        <meshStandardMaterial color={C.fingerSkin} roughness={0.55} metalness={0} />
+      {/* thenar eminence (thumb mound) */}
+      <mesh position={[thumbX * 0.85, 0.42, 0.12]} scale={[1, 0.7, 1.0]}>
+        <sphereGeometry args={[0.12, 14, 14]} />
+        <SkinMat skin={skin} />
       </mesh>
-      {/* index finger: palm front -> grip point */}
-      <Limb from={[-0.18, 0.68, 0.1]} to={tipL} r={0.11} color={C.fingerSkin} />
-      {/* thumb: palm side -> grip point */}
-      <Limb from={[0.3, 0.62, -0.06]} to={tipR} r={0.105} color={C.fingerShade} />
+      {/* fingers + thumb (reach rotates the whole grip sideways) */}
+      <group rotation={[0, 0, reach]}>
+        <Finger base={[-0.26, fingerBaseY, fingerBaseZ]} splay={0.3} scale={0.95} curl={curls.index} skin={skin} />
+        <Finger base={[-0.09, fingerBaseY, fingerBaseZ]} splay={0.1} scale={1.0} curl={curls.middle} skin={skin} />
+        <Finger base={[0.09, fingerBaseY, fingerBaseZ]} splay={-0.1} scale={0.95} curl={curls.ring} skin={skin} />
+        <Finger base={[0.25, fingerBaseY, fingerBaseZ]} splay={-0.3} scale={0.72} curl={curls.pinky} skin={skin} />
+        <Thumb base={[thumbX, 0.44, 0.12]} side={side} curl={curls.thumb} skin={skin} />
+      </group>
+      {/* wrist + forearm: skin for a short stretch, then a sleeve with a
+          slight elbow bend — a straight uniform tube reads as a pipe,
+          not an arm (loop-1 defect). Lean 1.1 rad: the arm enters from
+          the LEFT and exits the left edge from the worst grip spot,
+          never through the top. */}
+      <group position={[0, 0.78, -0.05]} rotation={[0, 0, 1.1]}>
+        <mesh position={[0, 0.5, 0]}>
+          <cylinderGeometry args={[0.2, 0.23, 1.0, 14]} />
+          <SkinMat skin={skin} />
+        </mesh>
+        <group position={[0, 1.0, 0]} rotation={[0, 0, -0.35]}>
+          {/* cuff ring where the sleeve meets the wrist */}
+          <mesh position={[0, 0.07, 0]}>
+            <cylinderGeometry args={[0.23, 0.23, 0.14, 14]} />
+            <meshStandardMaterial color={C.sleeve} roughness={0.9} metalness={0} />
+          </mesh>
+          <mesh position={[0, 0.14 + armLen / 2, 0]}>
+            <cylinderGeometry args={[0.21, 0.19, armLen, 14]} />
+            <meshStandardMaterial color={C.sleeve} roughness={0.9} metalness={0} />
+          </mesh>
+        </group>
+      </group>
     </group>
   );
 };
@@ -523,27 +669,40 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   const plane = planePos(t, A);
   const ball = ballPos(t, A);
 
+  const skin = skinTexture();
+
   // ---- Hands (grip-point based: the Hand origin IS the pinch point) ----
-  // Hand A (plane): grips the keel top until launch, withdraws
-  // up-left off-frame, returns at trans_end+0.4 to lift the plane.
+  // HAND-FIX loop (8 Dec 2026): v1 parked the hands HIGH in frame
+  // (y 5.8-6.4, dangling like mannequins) and the return hand landed
+  // ON TOP of the plane, occluding it. New staging: hands never park
+  // in frame — they withdraw OFF-FRAME LEFT at grip height (x -5.4)
+  // and only enter for a real grip. Hand A returns from the left at
+  // plane height and grips the keel from the SIDE (palm left of the
+  // plane, fingers reaching right with `reach`), so the plane stays
+  // fully visible. Hand B enters from the left at floor level for the
+  // pickup and the carry — no top-left entry, no high park.
   const handAOpen = sstep((t - A.launch) / 0.25) * (1 - sstep((t - (A.trans_end + 0.8)) / 0.3));
   const handAWithdraw = sstep((t - A.launch) / 0.6);
   const handAReturn = sstep((t - (A.trans_end + 0.4)) / 0.6);
   const gripAF = Math.max(1 - handAWithdraw, handAReturn);
-  const gripAX = (-4.4) + (plane.x - -4.4) * gripAF;
-  const gripAY = 5.8 + (plane.y + 0.32 - 5.8) * gripAF;
+  // Side grip: palm 0.55 left of the keel, fingers reach right onto it
+  // (reach 0.9); grip Y sits at keel height, not above the plane.
+  const gripAX = (-5.4) + (plane.x - 0.55 - -5.4) * gripAF;
+  const gripAY = 3.6 + (plane.y + 0.28 - 3.6) * gripAF;
   const gripAZ = -0.3 + (PLANE_Z - -0.3) * gripAF;
+  const gripAReach = 0.9 * gripAF;
   // Hand B (ball): grips the ball top; keyframed through hold / withdraw /
   // pickup / rise / release / withdraw / carry-to-table. Grip Y = ball
-  // top (ball.y + 0.5): hold 3.8, floor 1.0, table 2.8.
+  // top (ball.y + 0.5): hold 3.8, floor 1.0, table 2.8. Off-frame park
+  // is x -5.4 at grip height — never a high park.
   const handBOpen = sstep((t - A.payoff_w) / 0.25) * (1 - sstep((t - A.ball_pickup) / 0.3))
     + sstep((t - A.ball_drop2) / 0.25) * (1 - sstep((t - A.trans_w) / 0.3));
   const gripBX = interpolate(t,
     [0, A.payoff_w, A.payoff_w + 0.5, A.ball_pickup, A.ball_drop2, A.ball_end, A.trans_w + 0.8, A.trans_w + 1.6, DURATION_S],
-    [BALL_X, BALL_X, -2.2, BALL_X, BALL_X, -2.2, BALL_X, -3.0, -3.0]);
+    [BALL_X, BALL_X, -5.4, BALL_X, BALL_X, -5.4, BALL_X, -3.0, -3.0]);
   const gripBY = interpolate(t,
     [0, A.payoff_w, A.payoff_w + 0.5, A.ball_w + 0.6, A.ball_pickup, A.ball_drop2, A.ball_end, A.trans_w + 0.8, A.trans_w + 1.6, DURATION_S],
-    [3.8, 3.8, 6.4, 6.4, 1.0, 3.8, 6.4, 1.0, 2.8, 2.8]);
+    [3.8, 3.8, 3.6, 3.6, 1.0, 3.8, 3.6, 1.0, 2.8, 2.8]);
 
   // ---- Beat opacities ----
   const liftOp = win(t, A.lift_w, A.lift_end);
@@ -631,8 +790,8 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
 
       {/* Hands (tilt opens with the fingers so a withdrawn hand angles
           away instead of dangling straight down like legs) */}
-      <Hand x={gripAX} y={gripAY} z={gripAZ} open={clamp01(handAOpen)} tilt={0.1 + clamp01(handAOpen) * 0.4} />
-      <Hand x={gripBX} y={gripBY} z={BALL_Z} open={clamp01(handBOpen)} tilt={-0.1 - clamp01(handBOpen) * 0.4} />
+      <Hand x={gripAX} y={gripAY} z={gripAZ} open={clamp01(handAOpen)} tilt={0.1 + clamp01(handAOpen) * 0.4} side={1} reach={gripAReach} armLen={3.6} skin={skin} />
+      <Hand x={gripBX} y={gripBY} z={BALL_Z} open={clamp01(handBOpen)} tilt={-0.1 - clamp01(handBOpen) * 0.4} side={-1} reach={0} armLen={6.0} skin={skin} />
 
       <CameraRig t={t} A={A} cam={cam} />
     </>
