@@ -19,9 +19,14 @@
 //   "Paperball 2.jpeg"): irregular lumpy sphere — icosphere with vertex
 //   noise displacement + vertex-colour crease shading + protruding paper
 //   flaps — NOT a smooth white sphere.
-// - HANDS: two stylised hands at the table edge that release plane + ball
-//   together (hook), retrieve the ball for the second drop, and return
-//   both papers to the table for the micro-loop ending.
+// - NO HANDS (v3, 8 Dec 2026 — the Bos rejected the v2 hands: "tangannya
+//   makin jadi sampah"; procedural hands failed twice: v1 mannequin dangle,
+//   v2 uncanny puppet). Both papers rest on the table at frame 0 and launch
+//   off the table edge together at 'launch' (POV throw: fast ramp + camera
+//   push + whoosh + launch streaks sell the throw impulse). The 2nd ball
+//   drop is a SECOND SETUP: at ball_w the ball is back on the table edge
+//   (the beat change + camera move mask the reset). At the end the plane
+//   glides back and SETTLES on the table — no hand lifts it.
 // - AIR-FLOW LINES: dashes streaming over/under the wings (lift beat) —
 //   they MOVE (position cycles with t). LIFT ARROWS rise from the wings.
 // - TAPE MEASURE: yellow tape unrolling along the floor during the number
@@ -45,7 +50,7 @@ import { useThree } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 import { C, DURATION_S, FPS, guard, type CamOverride, type P29Props, type Timeline } from "./timeline";
-import { glowTexture, plasterTexture, setupEnv, skinTexture, woodTexture } from "./textures";
+import { glowTexture, plasterTexture, setupEnv, woodTexture } from "./textures";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const sstep = (x: number) => {
@@ -79,13 +84,28 @@ function mulberry32(seed: number) {
 
 // ---- Layout (world units; floor y=0, wall at z=-1.35) ----
 const TABLE = { x0: -4.5, x1: -2.0, z0: -0.6, z1: 2.6, topY: 1.8 };
-const PLANE_START_X = -2.0; // plane hand, above the table (loop #2: -2.3 clipped the tail off-frame)
+const PLANE_START_X = -2.0; // glide origin (the plane is already airborne here)
 const PLANE_Z = 0.3;
-const BALL_X = 0.1; // ball hand, right of the plane's nose (loop #3: at -0.9 the
-// nearer ball occluded the plane's nose at the hook — nose is at -0.65)
+const BALL_X = 0.35; // ball drop point (v3 loop-2: at 0.1 the falling ball
+// grazed the plane's nose at t~4.0; 0.35 clears it. Loop #3 note from v2:
+// at -0.9 the nearer ball occluded the plane's nose — nose is at -0.65)
 const BALL_Z = 1.5;
 const BALL_R = 0.5;
-const HOLD_Y = 3.3; // hands hold plane + ball at this height
+const BALL_TOSS_Y = 4.1; // ball hang height at the top of the toss (v3 loop-2:
+// the ball must LOB HIGH over the plane — with HOLD_Y 3.3 it sat on the
+// plane's nose at t~2.0. 4.1 clears the banked wing (top ~3.6) by ~0.3+.)
+const HOLD_Y = 3.3; // plane glide start height (v3: no hand holds the ball)
+// v3 rest poses (NO HANDS): both papers lie on the table at frame 0.
+// Plane centre -1.7: the dart (2.6 long) spans -3.0..-0.4, nose overhanging
+// the table edge (-2.0) — perched ready to launch. Ball at -3.7 (spans
+// -4.2..-3.2): clear of the plane's tail (-3.0) in X — the two papers must
+// not overlap at frame 0 or the dart stops reading (v3 loop-1 defect:
+// ball at -2.8 hid the plane). Hook lookX -1.0 keeps the ball in frame.
+// Rest y 2.22 = table top (1.8) + wingtip drop (0.42) so wingtips touch wood.
+const PLANE_REST = { x: -1.7, y: 2.22, z: PLANE_Z };
+const BALL_REST = { x: -3.7, y: TABLE.topY + BALL_R, z: 2.2 }; // ball on the table, left end
+const BALL_EDGE = { x: -2.2, y: TABLE.topY + BALL_R, z: 1.5 }; // 2nd setup: ball on the table edge
+const BALL_LAND2 = { x: -1.0, y: BALL_R, z: 1.5 }; // drop-2 landing, clear of the tape case
 // Launch time comes from the timeline anchor 'launch' ('dilempar' start,
 // take 34 = 1.48 s) — never a hardcoded literal (take 9 had 1.28 here).
 const PLANE_END_X = 2.9; // far end of the outbound glide
@@ -95,67 +115,103 @@ const TAPE = { x0: -2.0, x1: 2.9, z: 1.9 }; // tape runs along the floor
 // ---- Plane flight path (shared by the scene and the camera) ----
 const planePos = (t: number, A: Record<string, number>): { x: number; y: number; z: number; yaw: number; roll: number } => {
   // Outbound glide: launch -> number_end. Return glide: trans_w -> trans_end+0.8.
-  // Hand lifts the plane at the very end (trans_end+0.8 -> end_last).
+  // v3 (NO HANDS): the plane RESTS on the table until 'launch', then ramps
+  // fast off the table edge (POV throw) onto the glide; at the end it
+  // glides back and SETTLES on the table (no hand lifts it).
   const out = sstep((t - A.launch) / (A.number_end - A.launch));
   const ret = sstep((t - A.trans_w) / 1.6);
-  const lift = sstep((t - (A.trans_end + 0.8)) / 0.8);
+  const settled = sstep((t - (A.trans_end + 0.8)) / 0.8);
+  const gx = PLANE_START_X + (PLANE_END_X - PLANE_START_X) * out;
+  const gy = HOLD_Y + (PLANE_END_Y - HOLD_Y) * out;
   let x: number, y: number;
-  if (ret <= 0) {
-    x = PLANE_START_X + (PLANE_END_X - PLANE_START_X) * out;
-    y = HOLD_Y + (PLANE_END_Y - HOLD_Y) * out;
-  } else if (lift <= 0) {
-    x = PLANE_END_X + (-2.6 - PLANE_END_X) * ret;
-    y = PLANE_END_Y + (2.25 - PLANE_END_Y) * ret;
+  if (t < A.launch) {
+    x = PLANE_REST.x;
+    y = PLANE_REST.y;
+  } else if (ret <= 0) {
+    // launch ramp (launch -> hook_end, 0.9 s): fast ease-out blend from the
+    // table rest onto the glide curve — the throw impulse.
+    const ramp = clamp01((t - A.launch) / 0.9);
+    const e = 1 - (1 - ramp) * (1 - ramp); // easeOutQuad
+    x = PLANE_REST.x + (gx - PLANE_REST.x) * e;
+    y = PLANE_REST.y + (gy - PLANE_REST.y) * e;
+  } else if (settled <= 0) {
+    x = PLANE_END_X + (PLANE_REST.x - PLANE_END_X) * ret;
+    y = PLANE_END_Y + (PLANE_REST.y - PLANE_END_Y) * ret;
   } else {
-    x = -2.6;
-    y = 2.25 + (2.9 - 2.25) * lift;
+    x = PLANE_REST.x;
+    y = PLANE_REST.y; // settled on the table — v3: no hand lift at the end
   }
   // gentle bob while gliding + banking: base bank 0.45 rad toward the
   // camera (loop #2: with roll 0 the dart reads as a thin sliver from the
   // front-side camera — the bank turns the wing top toward the lens) +
   // wobble 0.12. Flying covers the outbound AND the return glide.
-  const flying = (t > A.launch ? 1 : 0) * (1 - lift);
+  const flying = (t > A.launch ? 1 : 0) * (1 - settled);
   y += 0.06 * Math.sin(t * 2.4) * flying;
   const yaw = Math.PI * ret;
   const roll = (0.45 + 0.12 * Math.sin(t * 2.2)) * flying;
   return { x, y, z: PLANE_Z, yaw, roll };
 };
 
-// ---- Ball path ----
-// Drop 1: release payoff_w (2.66) -> land payoff_end (5.44). Held in hand
-// until then. Pickup: hand descends ball_w (10.82) -> grabs ~ball_pickup
-// (12.16, end of 'padat,'), rises to HOLD_Y by ball beat 'jadi' (14.16).
-// Drop 2: ball_drop2 (14.16) -> land ball_end (15.34). Trans: hand
-// carries the ball to the table (trans_w 19.46 -> placed by 21.06).
+// ---- Ball path (v3, NO HANDS) ----
+// Rest on the table until 'launch' -> TOSSED with the plane (short arc to
+// the drop point, hang at the top) -> drop 1 (payoff_w -> payoff_end) ->
+// rest on the floor. The 2nd drop is a SECOND SETUP: at ball_w the ball is
+// back on the table edge (the beat change + camera move mask the reset —
+// standard explainer grammar, no hand to motivate it) -> rolls off the
+// edge and drops straight down (ball_drop2 -> ball_end) -> rests on the
+// floor for the rest of the video (no hand carries it back to the table).
 const ballPos = (t: number, A: Record<string, number>): { x: number; y: number; z: number } => {
-  const drop1 = easeInQuad((t - A.payoff_w) / (A.payoff_end - A.payoff_w));
-  const up2 = sstep((t - A.ball_pickup) / (A.ball_drop2 - A.ball_pickup));
-  const drop2 = easeInQuad((t - A.ball_drop2) / (A.ball_end - A.ball_drop2));
-  let x = BALL_X;
-  let y: number;
-  if (t < A.payoff_w) {
-    y = HOLD_Y;
+  const TOSS_END = 2.3; // end of the toss arc (before payoff_w 2.66)
+  let x: number, y: number, z: number;
+  if (t < A.launch) {
+    x = BALL_REST.x;
+    y = BALL_REST.y;
+    z = BALL_REST.z;
+  } else if (t < TOSS_END) {
+    // Toss arc: the ball RISES before it travels — x follows easeInQuad
+    // (slow start: the ball lingers left of the plane's tail while it
+    // climbs) while y follows easeOutQuad + a lob bump, so the ball is
+    // already high (bottom ~3.6) by the time its x crosses the plane's
+    // span. v3 loop-2: with a shared easeOutQuad the ball sat on the
+    // plane's nose at t~2.0. It peaks above BALL_TOSS_Y mid-arc.
+    const p = (t - A.launch) / (TOSS_END - A.launch);
+    const ex = p * p; // easeInQuad
+    const ey = 1 - (1 - p) * (1 - p); // easeOutQuad
+    x = BALL_REST.x + (BALL_X - BALL_REST.x) * ex;
+    y = BALL_REST.y + (BALL_TOSS_Y - BALL_REST.y) * ey + 0.6 * Math.sin(Math.PI * p);
+    z = BALL_REST.z + (BALL_Z - BALL_REST.z) * ex;
+  } else if (t < A.payoff_w) {
+    x = BALL_X;
+    y = BALL_TOSS_Y; // hang at the top of the toss
+    z = BALL_Z;
   } else if (t < A.ball_w) {
     // drop 1 + rest on the floor (tiny bounce after landing)
-    y = HOLD_Y - (HOLD_Y - BALL_R) * drop1;
+    const drop1 = easeInQuad((t - A.payoff_w) / (A.payoff_end - A.payoff_w));
+    x = BALL_X;
+    y = BALL_TOSS_Y - (BALL_TOSS_Y - BALL_R) * drop1;
     const b = t - A.payoff_end;
     if (b > 0 && b < 0.5) y += 0.12 * Math.sin((b / 0.5) * Math.PI) * (1 - b / 0.5);
+    z = BALL_Z;
   } else if (t < A.ball_drop2) {
-    // pickup: ball stays on the floor until the hand grabs it (~ball_pickup),
-    // then rises with the hand back to HOLD_Y
-    y = BALL_R + (HOLD_Y - BALL_R) * up2;
-  } else if (t < A.trans_w) {
-    // drop 2 + rest on the floor (tiny bounce after landing)
-    y = HOLD_Y - (HOLD_Y - BALL_R) * drop2;
+    // 2nd setup: resting on the table edge, about to roll off
+    x = BALL_EDGE.x;
+    y = BALL_EDGE.y;
+    z = BALL_EDGE.z;
+  } else if (t < A.ball_end) {
+    // drop 2: rolls off the edge, falls straight down (tiny bounce)
+    const drop2 = easeInQuad((t - A.ball_drop2) / (A.ball_end - A.ball_drop2));
+    x = BALL_EDGE.x + (BALL_LAND2.x - BALL_EDGE.x) * drop2;
+    y = BALL_EDGE.y - (BALL_EDGE.y - BALL_R) * drop2;
     const b = t - A.ball_end;
     if (b > 0 && b < 0.5) y += 0.1 * Math.sin((b / 0.5) * Math.PI) * (1 - b / 0.5);
+    z = BALL_EDGE.z;
   } else {
-    // carried to the table by the hand (grab at trans_w+0.8, placed by +1.6)
-    const carry2 = sstep((t - (A.trans_w + 0.8)) / 0.8);
-    x = BALL_X + (-3.0 - BALL_X) * carry2;
-    y = BALL_R + (TABLE.topY + BALL_R - BALL_R) * carry2;
+    // rest on the floor (no hand carries it back to the table)
+    x = BALL_LAND2.x;
+    y = BALL_R;
+    z = BALL_LAND2.z;
   }
-  return { x, y, z: BALL_Z };
+  return { x, y, z };
 };
 
 // ---- Paper plane geometry (from reference-paper-plane.jpg) ----
@@ -292,206 +348,6 @@ const CrumpledBall: React.FC<{ pos: { x: number; y: number; z: number }; t: numb
   );
 };
 
-// ---- Realistic hand (hand-fix loop, 8 Dec 2026 — the Bos rejected the
-// v1 hands: "sangat ga real"). Reference: Wikimedia Commons "Pinch-01.jpg"
-// + "Hand with Pin.jpg" (CC0) — a real pinch is thumb pad + index
-// fingertip meeting, the OTHER fingers folded into the palm, knuckles in a
-// row, nails on the back of the fingertips, wrist flowing into a forearm
-// that exits the frame (never a stump ending mid-air).
-// What was wrong in v1 (verified from the render frames f01/f06/f12/f21):
-// only 2 fingers, straight cylinders + ball tips, no joints / curl /
-// nails; palm a featureless ball; wrist a short tube ending mid-air; and
-// the hands PARKED high in frame (y 5.8-6.4) for seconds, dangling.
-// Local frame: origin = grip point, +Y up toward the palm, BACK of the
-// hand faces the camera (+Z), fingers point down (-Y) and curl toward -Z
-// (under the palm). `open` 0 = pinched (holding), 1 = spread (released).
-// `side` +1 = right hand (thumb on -X), -1 = left hand (thumb on +X).
-// `reach` rotates the finger assembly about Z so the fingertips reach
-// sideways (side grip on the plane keel). `armLen` = sleeve length, long
-// enough that the arm always exits the left edge from the worst grip spot.
-const SKIN_R = 0.6;
-
-const SkinMat: React.FC<{ skin: THREE.CanvasTexture }> = ({ skin }) => (
-  <meshStandardMaterial map={skin} color="#FFFFFF" roughness={SKIN_R} metalness={0} />
-);
-
-// One articulated finger: 3 segments with knuckle spheres, tapering radii,
-// progressive curl (proximal < middle < distal). `curl` 0..1 multiplies
-// the base joint angles. Nail on the back (+Z) of the fingertip.
-const Finger: React.FC<{
-  base: [number, number, number];
-  splay: number;
-  scale: number;
-  curl: number;
-  skin: THREE.CanvasTexture;
-}> = ({ base, splay, scale, curl, skin }) => {
-  const L = [0.27, 0.21, 0.17].map((v) => v * scale);
-  const R = [0.082, 0.072, 0.06].map((v) => v * scale);
-  const A = [0.32, 0.48, 0.38].map((v) => v * curl);
-  return (
-    <group position={base} rotation={[0, 0, splay]}>
-      <mesh position={[0, 0, 0]}>
-        <sphereGeometry args={[R[0], 12, 12]} />
-        <SkinMat skin={skin} />
-      </mesh>
-      <mesh position={[0, -L[0] / 2, 0]}>
-        <cylinderGeometry args={[R[1], R[0], L[0], 12]} />
-        <SkinMat skin={skin} />
-      </mesh>
-      <group position={[0, -L[0], 0]} rotation={[A[0], 0, 0]}>
-        <mesh position={[0, 0, 0]}>
-          <sphereGeometry args={[R[1], 12, 12]} />
-          <SkinMat skin={skin} />
-        </mesh>
-        <mesh position={[0, -L[1] / 2, 0]}>
-          <cylinderGeometry args={[R[2], R[1], L[1], 12]} />
-          <SkinMat skin={skin} />
-        </mesh>
-        <group position={[0, -L[1], 0]} rotation={[A[1], 0, 0]}>
-          <mesh position={[0, 0, 0]}>
-            <sphereGeometry args={[R[2], 12, 12]} />
-            <SkinMat skin={skin} />
-          </mesh>
-          <mesh position={[0, -L[2] / 2, 0]}>
-            <cylinderGeometry args={[R[2] * 0.92, R[2], L[2], 12]} />
-            <SkinMat skin={skin} />
-          </mesh>
-          <group position={[0, -L[2], 0]} rotation={[A[2], 0, 0]}>
-            <mesh position={[0, 0, 0]}>
-              <sphereGeometry args={[R[2] * 0.95, 12, 12]} />
-              <SkinMat skin={skin} />
-            </mesh>
-            {/* nail: flattened ellipsoid on the back of the fingertip */}
-            <mesh position={[0, 0.01, R[2] * 0.55]} rotation={[0.35, 0, 0]} scale={[1, 1.25, 0.45]}>
-              <sphereGeometry args={[R[2] * 0.95, 12, 12]} />
-              <meshStandardMaterial color={C.nail} roughness={0.35} metalness={0} />
-            </mesh>
-          </group>
-        </group>
-      </group>
-    </group>
-  );
-};
-
-// Thumb: 2 segments, base on the palm side (thenar), angled across the
-// palm so its tip meets the index fingertip at the grip point when
-// pinched. `curl` 0..1 like Finger.
-const Thumb: React.FC<{
-  base: [number, number, number];
-  side: number;
-  curl: number;
-  skin: THREE.CanvasTexture;
-}> = ({ base, side, curl, skin }) => {
-  const L = [0.24, 0.2];
-  const R = [0.088, 0.072];
-  const A = [0.4, 0.5].map((v) => v * curl);
-  return (
-    <group position={base} rotation={[0.15, 0, side * 0.7]}>
-      <mesh position={[0, 0, 0]}>
-        <sphereGeometry args={[R[0], 12, 12]} />
-        <SkinMat skin={skin} />
-      </mesh>
-      <mesh position={[0, -L[0] / 2, 0]}>
-        <cylinderGeometry args={[R[1], R[0], L[0], 12]} />
-        <SkinMat skin={skin} />
-      </mesh>
-      <group position={[0, -L[0], 0]} rotation={[A[0], 0, 0]}>
-        <mesh position={[0, 0, 0]}>
-          <sphereGeometry args={[R[1], 12, 12]} />
-          <SkinMat skin={skin} />
-        </mesh>
-        <mesh position={[0, -L[1] / 2, 0]}>
-          <cylinderGeometry args={[R[1] * 0.92, R[1], L[1], 12]} />
-          <SkinMat skin={skin} />
-        </mesh>
-        <group position={[0, -L[1], 0]} rotation={[A[1], 0, 0]}>
-          <mesh position={[0, 0, 0]}>
-            <sphereGeometry args={[R[1] * 0.95, 12, 12]} />
-            <SkinMat skin={skin} />
-          </mesh>
-          <mesh position={[0, 0.01, R[1] * 0.55]} rotation={[0.35, 0, 0]} scale={[1, 1.25, 0.45]}>
-            <sphereGeometry args={[R[1] * 1.1, 12, 12]} />
-            <meshStandardMaterial color={C.nail} roughness={0.35} metalness={0} />
-          </mesh>
-        </group>
-      </group>
-    </group>
-  );
-};
-
-const Hand: React.FC<{
-  x: number;
-  y: number;
-  z: number;
-  open: number;
-  tilt?: number;
-  side?: number;
-  reach?: number;
-  armLen?: number;
-  skin: THREE.CanvasTexture;
-}> = ({ x, y, z, open, tilt = 0, side = 1, reach = 0, armLen = 4, skin }) => {
-  const pinch = 1 - open; // 1 = pinched (holding), 0 = open (released)
-  // Per-finger curl factors: index + thumb meet at the grip; the other
-  // fingers stay folded into the palm (a real pinch — see Pinch-01.jpg).
-  // Relaxed open fingers are never straight (curl >= 0.15).
-  const curls = {
-    index: 0.15 + 0.45 * pinch,
-    middle: 0.45 + 0.45 * pinch,
-    ring: 0.45 + 0.45 * pinch,
-    pinky: 0.5 + 0.45 * pinch,
-    thumb: 0.2 + 0.4 * pinch,
-  };
-  // Finger bases along the palm's lower edge (right-hand layout; the
-  // thumb side is mirrored by `side`, fingers are near-symmetric).
-  const fingerBaseY = 0.34;
-  const fingerBaseZ = 0.1;
-  const thumbX = -side * 0.3;
-  return (
-    <group position={[x, y, z]} rotation={[0, 0, tilt]}>
-      {/* palm: broad + flat, NOT a ball (v2 loop-1 palm read as an egg) */}
-      <mesh position={[0, 0.52, 0]} scale={[1.25, 0.42, 1.0]}>
-        <sphereGeometry args={[0.3, 20, 20]} />
-        <SkinMat skin={skin} />
-      </mesh>
-      {/* thenar eminence (thumb mound) */}
-      <mesh position={[thumbX * 0.85, 0.42, 0.12]} scale={[1, 0.7, 1.0]}>
-        <sphereGeometry args={[0.12, 14, 14]} />
-        <SkinMat skin={skin} />
-      </mesh>
-      {/* fingers + thumb (reach rotates the whole grip sideways) */}
-      <group rotation={[0, 0, reach]}>
-        <Finger base={[-0.26, fingerBaseY, fingerBaseZ]} splay={0.3} scale={0.95} curl={curls.index} skin={skin} />
-        <Finger base={[-0.09, fingerBaseY, fingerBaseZ]} splay={0.1} scale={1.0} curl={curls.middle} skin={skin} />
-        <Finger base={[0.09, fingerBaseY, fingerBaseZ]} splay={-0.1} scale={0.95} curl={curls.ring} skin={skin} />
-        <Finger base={[0.25, fingerBaseY, fingerBaseZ]} splay={-0.3} scale={0.72} curl={curls.pinky} skin={skin} />
-        <Thumb base={[thumbX, 0.44, 0.12]} side={side} curl={curls.thumb} skin={skin} />
-      </group>
-      {/* wrist + forearm: skin for a short stretch, then a sleeve with a
-          slight elbow bend — a straight uniform tube reads as a pipe,
-          not an arm (loop-1 defect). Lean 1.1 rad: the arm enters from
-          the LEFT and exits the left edge from the worst grip spot,
-          never through the top. */}
-      <group position={[0, 0.78, -0.05]} rotation={[0, 0, 1.1]}>
-        <mesh position={[0, 0.5, 0]}>
-          <cylinderGeometry args={[0.2, 0.23, 1.0, 14]} />
-          <SkinMat skin={skin} />
-        </mesh>
-        <group position={[0, 1.0, 0]} rotation={[0, 0, -0.35]}>
-          {/* cuff ring where the sleeve meets the wrist */}
-          <mesh position={[0, 0.07, 0]}>
-            <cylinderGeometry args={[0.23, 0.23, 0.14, 14]} />
-            <meshStandardMaterial color={C.sleeve} roughness={0.9} metalness={0} />
-          </mesh>
-          <mesh position={[0, 0.14 + armLen / 2, 0]}>
-            <cylinderGeometry args={[0.21, 0.19, armLen, 14]} />
-            <meshStandardMaterial color={C.sleeve} roughness={0.9} metalness={0} />
-          </mesh>
-        </group>
-      </group>
-    </group>
-  );
-};
-
 // ---- Air-flow dashes (lift beat): thin dashes streaming past the wings.
 // Position cycles with t (modulo wrap) so they visibly MOVE (Rule 14).
 const FLOW_DASHES = (() => {
@@ -572,6 +428,30 @@ const DragArrows: React.FC<{ t: number; ball: { x: number; y: number; z: number 
   );
 };
 
+// ---- Launch streaks (v3 POV-throw cue): thin speed lines trailing the
+// plane during the 0.9 s launch ramp. They sit behind the plane (-X) and
+// fade with `op`; positioned relative to the plane so they move with it.
+const LaunchStreaks: React.FC<{ plane: { x: number; y: number; z: number }; op: number }> = ({ plane, op }) => {
+  if (op <= 0.01) return null;
+  const STREAKS = [
+    { dx: -0.9, dy: 0.18, dz: -0.3, len: 1.1 },
+    { dx: -1.2, dy: -0.05, dz: 0.25, len: 0.9 },
+    { dx: -0.7, dy: 0.35, dz: 0.1, len: 0.8 },
+    { dx: -1.5, dy: 0.05, dz: -0.55, len: 1.2 },
+    { dx: -1.0, dy: -0.28, dz: -0.1, len: 0.7 },
+  ];
+  return (
+    <group>
+      {STREAKS.map((s, i) => (
+        <mesh key={i} position={[plane.x + s.dx, plane.y + s.dy, plane.z + s.dz]}>
+          <boxGeometry args={[s.len, 0.045, 0.045]} />
+          <meshBasicMaterial color="#FFFFFF" transparent opacity={0.85 * op} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
 // ---- Tape measure (number beat): yellow tape unrolling along the floor ----
 const TAPE_TICKS = Array.from({ length: 15 }, (_, i) => (i + 1) * 0.3);
 const TapeMeasure: React.FC<{ t: number; A: Record<string, number> }> = ({ t, A }) => {
@@ -632,9 +512,13 @@ const CameraRig: React.FC<{ t: number; A: Record<string, number>; cam?: CamOverr
   const angle = cam
     ? cam.angle
     : interpolate(t, K, [-0.05, -0.05, -0.04, -0.04, -0.03, -0.03, -0.04, -0.04, -0.02, -0.02, -0.04, -0.04, -0.05, -0.05]);
+  // v3 POV-throw cue: a small dolly push-in at the launch (peaks ~0.3 s
+  // after 'launch', recovered by the end of the hook). Video orbit only —
+  // verification stills (cam override) are unaffected.
+  const launchPulse = sstep((t - A.launch) / 0.25) * (1 - sstep((t - (A.launch + 0.55)) / 0.55));
   const dist = cam
     ? (cam.dist ?? 18.0)
-    : interpolate(t, K, [18, 18, 17.5, 17.5, 16.5, 16.5, 17.5, 17.5, 16.5, 16.5, 16, 16, 15.5, 15.5]);
+    : interpolate(t, K, [18, 18, 17.5, 17.5, 16.5, 16.5, 17.5, 17.5, 16.5, 16.5, 16, 16, 15.5, 15.5]) - 0.6 * launchPulse;
   const y = cam
     ? (cam.y ?? 3.6)
     : interpolate(t, K, [3.6, 3.6, 3.6, 3.6, 3.4, 3.4, 3.6, 3.6, 3.2, 3.2, 3.6, 3.6, 3.6, 3.6]);
@@ -643,7 +527,7 @@ const CameraRig: React.FC<{ t: number; A: Record<string, number>; cam?: CamOverr
     : interpolate(t, K, [1.6, 1.6, 1.7, 1.7, 1.9, 1.9, 1.4, 1.4, 1.2, 1.2, 1.8, 1.8, 1.8, 1.8]);
   const lookX = cam
     ? (cam.lookX ?? 0)
-    : interpolate(t, K, [0, 0, 0.1, 0.3, 0.4, 0.5, 0.1, 0.1, 0.5, 0.6, -0.8, -1.3, -1.3, -1.3]);
+    : interpolate(t, K, [-1.0, -1.0, 0.1, 0.3, 0.4, 0.5, 0.1, 0.1, 0.5, 0.6, -0.8, -1.3, -1.3, -1.3]);
   camera.position.set(Math.sin(angle) * dist, y, Math.cos(angle) * dist);
   camera.lookAt(lookX, lookY, 0);
   return null;
@@ -669,40 +553,11 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   const plane = planePos(t, A);
   const ball = ballPos(t, A);
 
-  const skin = skinTexture();
-
-  // ---- Hands (grip-point based: the Hand origin IS the pinch point) ----
-  // HAND-FIX loop (8 Dec 2026): v1 parked the hands HIGH in frame
-  // (y 5.8-6.4, dangling like mannequins) and the return hand landed
-  // ON TOP of the plane, occluding it. New staging: hands never park
-  // in frame — they withdraw OFF-FRAME LEFT at grip height (x -5.4)
-  // and only enter for a real grip. Hand A returns from the left at
-  // plane height and grips the keel from the SIDE (palm left of the
-  // plane, fingers reaching right with `reach`), so the plane stays
-  // fully visible. Hand B enters from the left at floor level for the
-  // pickup and the carry — no top-left entry, no high park.
-  const handAOpen = sstep((t - A.launch) / 0.25) * (1 - sstep((t - (A.trans_end + 0.8)) / 0.3));
-  const handAWithdraw = sstep((t - A.launch) / 0.6);
-  const handAReturn = sstep((t - (A.trans_end + 0.4)) / 0.6);
-  const gripAF = Math.max(1 - handAWithdraw, handAReturn);
-  // Side grip: palm 0.55 left of the keel, fingers reach right onto it
-  // (reach 0.9); grip Y sits at keel height, not above the plane.
-  const gripAX = (-5.4) + (plane.x - 0.55 - -5.4) * gripAF;
-  const gripAY = 3.6 + (plane.y + 0.28 - 3.6) * gripAF;
-  const gripAZ = -0.3 + (PLANE_Z - -0.3) * gripAF;
-  const gripAReach = 0.9 * gripAF;
-  // Hand B (ball): grips the ball top; keyframed through hold / withdraw /
-  // pickup / rise / release / withdraw / carry-to-table. Grip Y = ball
-  // top (ball.y + 0.5): hold 3.8, floor 1.0, table 2.8. Off-frame park
-  // is x -5.4 at grip height — never a high park.
-  const handBOpen = sstep((t - A.payoff_w) / 0.25) * (1 - sstep((t - A.ball_pickup) / 0.3))
-    + sstep((t - A.ball_drop2) / 0.25) * (1 - sstep((t - A.trans_w) / 0.3));
-  const gripBX = interpolate(t,
-    [0, A.payoff_w, A.payoff_w + 0.5, A.ball_pickup, A.ball_drop2, A.ball_end, A.trans_w + 0.8, A.trans_w + 1.6, DURATION_S],
-    [BALL_X, BALL_X, -5.4, BALL_X, BALL_X, -5.4, BALL_X, -3.0, -3.0]);
-  const gripBY = interpolate(t,
-    [0, A.payoff_w, A.payoff_w + 0.5, A.ball_w + 0.6, A.ball_pickup, A.ball_drop2, A.ball_end, A.trans_w + 0.8, A.trans_w + 1.6, DURATION_S],
-    [3.8, 3.8, 3.6, 3.6, 1.0, 3.8, 3.6, 1.0, 2.8, 2.8]);
+  // ---- Launch streaks (v3, NO HANDS): the POV-throw cue. Thin white
+  // speed lines trailing the plane for the 0.9 s launch ramp, fading out
+  // as the plane settles onto its glide. Without a hand, the ramp +
+  // camera push + whoosh + these streaks are what sells "thrown".
+  const streakOp = t < A.launch ? 0 : 0.75 * (1 - clamp01((t - A.launch) / 0.9));
 
   // ---- Beat opacities ----
   const liftOp = win(t, A.lift_w, A.lift_end);
@@ -788,10 +643,8 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
       {/* Tape measure (number beat) */}
       <TapeMeasure t={t} A={A} />
 
-      {/* Hands (tilt opens with the fingers so a withdrawn hand angles
-          away instead of dangling straight down like legs) */}
-      <Hand x={gripAX} y={gripAY} z={gripAZ} open={clamp01(handAOpen)} tilt={0.1 + clamp01(handAOpen) * 0.4} side={1} reach={gripAReach} armLen={3.6} skin={skin} />
-      <Hand x={gripBX} y={gripBY} z={BALL_Z} open={clamp01(handBOpen)} tilt={-0.1 - clamp01(handBOpen) * 0.4} side={-1} reach={0} armLen={6.0} skin={skin} />
+      {/* Launch streaks (POV throw cue — see Scene, streakOp) */}
+      <LaunchStreaks plane={plane} op={streakOp} />
 
       <CameraRig t={t} A={A} cam={cam} />
     </>
