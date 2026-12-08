@@ -492,7 +492,7 @@ const CameraRig: React.FC<{ t: number; A: Record<string, number>; cam?: CamOverr
     : interpolate(t, K, [-0.04, -0.04, -0.04, -0.04, -0.04, -0.04, -0.04, -0.04, -0.04, -0.04, -0.04, -0.04, -0.04, -0.04]);
   const dist = cam
     ? (cam.dist ?? 14.5)
-    : interpolate(t, K, [14.5, 14.5, 14, 14, 13.5, 13.5, 13, 13, 14, 14, 14, 14, 14.5, 14.5]);
+    : interpolate(t, K, [14.5, 14.5, 14, 14, 13.5, 13.5, 14, 14, 14, 14, 14, 14, 14.5, 14.5]);
   const y = cam
     ? (cam.y ?? 3.4)
     : interpolate(t, K, [3.4, 3.4, 3.3, 3.3, 3.1, 3.1, 2.9, 2.9, 3.3, 3.3, 3.4, 3.4, 3.4, 3.4]);
@@ -503,13 +503,20 @@ const CameraRig: React.FC<{ t: number; A: Record<string, number>; cam?: CamOverr
   // view right — the thermometer left the frame and the hammer handle
   // was cut at the left edge. The energy bars are an HTML overlay
   // (camera-independent), so the pan served nothing: hold -0.35.
-  // v2 loop-1 fix (f240-v2): number-beat lookX -1.5 cut nail B off the
-  // right edge (only its head disc visible at t=10). -1.1 keeps nail B
-  // fully in frame AND the thermometer in frame (thermometer x -2.7 is
-  // at screen ~215 px; nail B spans screen ~922-1064 px).
+  // v3 fix (visual gate STOP 8 Dec ~23:30, finish agent on RENDERED v2
+  // final): number-beat lookX -1.1 STILL cut nail B's tip at the right
+  // edge (frames 216/240/264; 3x crop of frame 240: shaft sliced flat,
+  // no taper/point). The v2 loop-1 claim "f240-v3: paku B penuh di
+  // frame" was a MISREAD — the still itself shows the shaft cut at the
+  // edge. Projection model (verified vs rendered f10/f11: tip 1106 px,
+  // head 967 px, thermo left 129 px) says -1.1 puts the tip 26 px PAST
+  // the edge. Fix: number-beat lookX -1.1 -> -0.8 AND dist 13 -> 14
+  // (wider + panned right, number-beat only): tip at ~1005 px (margin
+  // ~75 px), thermometer left edge at ~105 px, window right edge ~420
+  // px. Verified on local stills at frames 216/240/264 (stills-v3/).
   const lookX = cam
     ? (cam.lookX ?? 0)
-    : interpolate(t, K, [-0.35, -0.35, -0.1, -0.1, -0.6, -0.6, -1.1, -1.1, -0.35, -0.35, -0.35, -0.35, -0.35, -0.35]);
+    : interpolate(t, K, [-0.35, -0.35, -0.1, -0.1, -0.6, -0.6, -0.8, -0.8, -0.35, -0.35, -0.35, -0.35, -0.35, -0.35]);
   camera.position.set(Math.sin(angle) * dist, y, Math.cos(angle) * dist);
   camera.lookAt(lookX, lookY, 0);
   return null;
