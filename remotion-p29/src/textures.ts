@@ -294,6 +294,41 @@ export function tileTexture() {
   return tileCache;
 }
 
+// ------------------------------------------------------------ skin ----
+// Human skin: warm base with faint darker speckle + a few soft crease
+// arcs, low contrast so it reads as skin under the room light instead
+// of flat plastic (hand-fix loop, Part 29). Applied to palm / fingers /
+// forearm; nails use a separate smooth material.
+let skinCache: THREE.CanvasTexture | null = null;
+
+export function skinTexture() {
+  if (skinCache) return skinCache;
+  const { c, ctx } = makeCanvas(256, 256);
+  const rnd = mulberry32(2909);
+  ctx.fillStyle = "#E8B98A";
+  ctx.fillRect(0, 0, 256, 256);
+  // large soft tonal patches (skin is never one flat tone)
+  for (let i = 0; i < 14; i++) {
+    const x = rnd() * 256;
+    const y = rnd() * 256;
+    const r = 30 + rnd() * 70;
+    const tint = rnd() > 0.5 ? "rgba(255,220,190,0.05)" : "rgba(160,110,70,0.05)";
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, tint);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // fine speckle (pores)
+  for (let i = 0; i < 1600; i++) {
+    const a = 0.02 + rnd() * 0.04;
+    ctx.fillStyle = rnd() > 0.5 ? `rgba(255,230,200,${a})` : `rgba(150,100,60,${a})`;
+    ctx.fillRect(rnd() * 256, rnd() * 256, 1.4, 1.4);
+  }
+  skinCache = toTexture(c, true, [1, 1]);
+  return skinCache;
+}
+
 // ------------------------------------------------------------------ env ----
 // Custom studio environment (no network): emissive panels + a dark shell,
 // baked to a PMREM env map. Same layout as P21/P24; the shell is a dark
