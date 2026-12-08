@@ -121,6 +121,42 @@ export function woodTexture() {
   return woodCache;
 }
 
+// ------------------------------------------------------- handle wood ----
+// Hickory hammer handle: fine grain running ALONG the handle. A cylinder's
+// v axis runs along its height (= the handle length), so grain lines are
+// vertical in the canvas. (P30 v2: the v1 handle was a plain tan cylinder
+// with no grain — it read as a plastic toy stick.)
+let handleWoodCache: THREE.CanvasTexture | null = null;
+
+export function handleWoodTexture() {
+  if (handleWoodCache) return handleWoodCache;
+  const { c, ctx } = makeCanvas(256, 256);
+  const rnd = mulberry32(3007);
+  ctx.fillStyle = "#C89B6A";
+  ctx.fillRect(0, 0, 256, 256);
+  // long grain streaks, vertical (along the handle)
+  for (let g = 0; g < 34; g++) {
+    const x0 = rnd() * 256;
+    const dark = rnd() > 0.35;
+    ctx.strokeStyle = dark ? `rgba(120,80,40,${0.12 + rnd() * 0.2})` : `rgba(230,190,140,${0.1 + rnd() * 0.12})`;
+    ctx.lineWidth = 0.8 + rnd() * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x0, 0);
+    for (let y = 0; y <= 256; y += 32) {
+      ctx.lineTo(x0 + Math.sin(y * 0.03 + g) * 2.5 + (rnd() - 0.5) * 1.5, y);
+    }
+    ctx.stroke();
+  }
+  // fine speckle
+  for (let i = 0; i < 500; i++) {
+    const a = 0.02 + rnd() * 0.04;
+    ctx.fillStyle = rnd() > 0.5 ? `rgba(255,225,180,${a})` : `rgba(110,70,35,${a})`;
+    ctx.fillRect(rnd() * 256, rnd() * 256, 1.4, 1.4);
+  }
+  handleWoodCache = toTexture(c, true, [2, 1]);
+  return handleWoodCache;
+}
+
 // ----------------------------------------------------------- plaster wall ----
 // Deep slate-teal plaster (P30): muted teal base with large soft
 // mottling + faint vertical streaks + speckle, so the wall has visible
