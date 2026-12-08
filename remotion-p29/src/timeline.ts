@@ -31,6 +31,8 @@ export const C = {
   liftArrow: "#7ED07E",
   fingerSkin: "#E8B98A",
   fingerShade: "#C99A6B",
+  nail: "#F2D8CC",
+  sleeve: "#3E5450",
   ink: "#241A2E",
   pillWhite: "#FFFFFF",
   amber: "#FFB020",
