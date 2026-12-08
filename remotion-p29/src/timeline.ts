@@ -11,10 +11,10 @@
 export const W = 1080;
 export const H = 1920;
 export const FPS = 24;
-// Provisional duration from take 9 (last word 23.60 + 0.525 s tail):
-// 579 frames. MUST be updated if the final take changes the duration,
-// together with build_timeline_p29.py DURATION_S.
-export const DURATION_S = 24.125;
+// Final duration from take 34 (last word 21.92 + 0.58 s tail; P27 v2
+// precedent tail 0.59 s): 540 frames. MUST be updated if the final take
+// changes the duration, together with build_timeline_p29.py DURATION_S.
+export const DURATION_S = 22.5;
 
 export const C = {
   bg: "#7A5A7E",
@@ -51,10 +51,10 @@ export type P29Props = {
 
 // Must equal the anchor names in build_timeline_p29.py SPEC.
 export const REQUIRED: string[] = [
-  "hook_start", "hook_end",
+  "hook_start", "launch", "hook_end",
   "payoff_w", "payoff_end",
   "lift_w", "lift_end",
-  "ball_w", "ball_end",
+  "ball_w", "ball_pickup", "ball_drop2", "ball_end",
   "number_w", "number_end",
   "trans_w", "trans_end",
   "cta_w", "end_last",
