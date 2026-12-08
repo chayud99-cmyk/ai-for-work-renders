@@ -1,6 +1,6 @@
 // Part 29 — FULL 3D: the same sheet of paper, thrown together — a folded
 // paper plane glides far, a crumpled ball drops straight down.
-// 1080x1920, 24fps, 24.125s (579 frames, provisional take 9). All motion
+// 1080x1920, 24fps, 22.5s (540 frames, take 34 final). All motion
 // driven by useCurrentFrame + words.json anchors (timeline.json). Camera
 // via declarative CameraRig (no useFrame), per @remotion/three. Config
 // keeps swangle (see remotion.config.ts).
@@ -86,7 +86,8 @@ const BALL_X = 0.1; // ball hand, right of the plane's nose (loop #3: at -0.9 th
 const BALL_Z = 1.5;
 const BALL_R = 0.5;
 const HOLD_Y = 3.3; // hands hold plane + ball at this height
-const LAUNCH_T = 1.28; // hands release ('dilempar' start, take 9 token 3)
+// Launch time comes from the timeline anchor 'launch' ('dilempar' start,
+// take 34 = 1.48 s) — never a hardcoded literal (take 9 had 1.28 here).
 const PLANE_END_X = 2.9; // far end of the outbound glide
 const PLANE_END_Y = 1.9;
 const TAPE = { x0: -2.0, x1: 2.9, z: 1.9 }; // tape runs along the floor
@@ -95,7 +96,7 @@ const TAPE = { x0: -2.0, x1: 2.9, z: 1.9 }; // tape runs along the floor
 const planePos = (t: number, A: Record<string, number>): { x: number; y: number; z: number; yaw: number; roll: number } => {
   // Outbound glide: launch -> number_end. Return glide: trans_w -> trans_end+0.8.
   // Hand lifts the plane at the very end (trans_end+0.8 -> end_last).
-  const out = sstep((t - LAUNCH_T) / (A.number_end - LAUNCH_T));
+  const out = sstep((t - A.launch) / (A.number_end - A.launch));
   const ret = sstep((t - A.trans_w) / 1.6);
   const lift = sstep((t - (A.trans_end + 0.8)) / 0.8);
   let x: number, y: number;
@@ -113,7 +114,7 @@ const planePos = (t: number, A: Record<string, number>): { x: number; y: number;
   // camera (loop #2: with roll 0 the dart reads as a thin sliver from the
   // front-side camera — the bank turns the wing top toward the lens) +
   // wobble 0.12. Flying covers the outbound AND the return glide.
-  const flying = (t > LAUNCH_T ? 1 : 0) * (1 - lift);
+  const flying = (t > A.launch ? 1 : 0) * (1 - lift);
   y += 0.06 * Math.sin(t * 2.4) * flying;
   const yaw = Math.PI * ret;
   const roll = (0.45 + 0.12 * Math.sin(t * 2.2)) * flying;
@@ -121,14 +122,15 @@ const planePos = (t: number, A: Record<string, number>): { x: number; y: number;
 };
 
 // ---- Ball path ----
-// Drop 1: release payoff_w (2.5) -> land payoff_end (5.52). Held in hand
-// until then. Pickup: hand descends ball_w (11.14) -> grabs ~12.2, rises
-// to HOLD_Y by ball beat "jatuh" (14.66). Drop 2: 14.66 -> land ball_end
-// (16.24). Trans: hand carries the ball to the table (21.0 -> 22.2).
+// Drop 1: release payoff_w (2.66) -> land payoff_end (5.44). Held in hand
+// until then. Pickup: hand descends ball_w (10.82) -> grabs ~ball_pickup
+// (12.16, end of 'padat,'), rises to HOLD_Y by ball beat 'jadi' (14.16).
+// Drop 2: ball_drop2 (14.16) -> land ball_end (15.34). Trans: hand
+// carries the ball to the table (trans_w 19.46 -> placed by 21.06).
 const ballPos = (t: number, A: Record<string, number>): { x: number; y: number; z: number } => {
   const drop1 = easeInQuad((t - A.payoff_w) / (A.payoff_end - A.payoff_w));
-  const up2 = sstep((t - 12.2) / (14.66 - 12.2));
-  const drop2 = easeInQuad((t - 14.66) / (A.ball_end - 14.66));
+  const up2 = sstep((t - A.ball_pickup) / (A.ball_drop2 - A.ball_pickup));
+  const drop2 = easeInQuad((t - A.ball_drop2) / (A.ball_end - A.ball_drop2));
   let x = BALL_X;
   let y: number;
   if (t < A.payoff_w) {
@@ -138,8 +140,8 @@ const ballPos = (t: number, A: Record<string, number>): { x: number; y: number; 
     y = HOLD_Y - (HOLD_Y - BALL_R) * drop1;
     const b = t - A.payoff_end;
     if (b > 0 && b < 0.5) y += 0.12 * Math.sin((b / 0.5) * Math.PI) * (1 - b / 0.5);
-  } else if (t < 14.66) {
-    // pickup: ball stays on the floor until the hand grabs it (~12.2),
+  } else if (t < A.ball_drop2) {
+    // pickup: ball stays on the floor until the hand grabs it (~ball_pickup),
     // then rises with the hand back to HOLD_Y
     y = BALL_R + (HOLD_Y - BALL_R) * up2;
   } else if (t < A.trans_w) {
@@ -269,12 +271,12 @@ const FLAPS: { p: [number, number, number]; q: THREE.Quaternion; s: number }[] =
   });
 })();
 
-const CrumpledBall: React.FC<{ pos: { x: number; y: number; z: number }; t: number }> = ({ pos, t }) => {
+const CrumpledBall: React.FC<{ pos: { x: number; y: number; z: number }; t: number; A: Record<string, number> }> = ({ pos, t, A }) => {
   const geo = useMemo(() => buildBallGeometry(), []);
   // slow tumble while falling, still on the floor (a crumpled ball is
   // not perfectly still — it settles; rotation stops once it rests)
-  const spin = sstep((t - 2.5) / 0.4) * (1 - sstep((t - 5.52) / 0.3))
-    + sstep((t - 14.66) / 0.4) * (1 - sstep((t - 16.24) / 0.3));
+  const spin = sstep((t - A.payoff_w) / 0.4) * (1 - sstep((t - A.payoff_end) / 0.3))
+    + sstep((t - A.ball_drop2) / 0.4) * (1 - sstep((t - A.ball_end) / 0.3));
   return (
     <group position={[pos.x, pos.y, pos.z]} rotation={[spin * 1.2, spin * 0.8, spin * 0.5]}>
       <mesh geometry={geo} castShadow receiveShadow>
@@ -475,7 +477,7 @@ const TapeMeasure: React.FC<{ t: number; A: Record<string, number> }> = ({ t, A 
 // through the hook (the paradox, both thrown), favour the plane as it
 // glides, pull in for the lift close-up, follow the ball drop, favour the
 // tape for the number beat, pull back for the transition + CTA, and land
-// on the opening pose at 24.125 s (micro-loop).
+// on the opening pose at 22.5 s (micro-loop).
 // `cam` is a verification-only override (side/broadside stills for the
 // pre-render gate): when absent the video orbit below is used unchanged.
 const CameraRig: React.FC<{ t: number; A: Record<string, number>; cam?: CamOverride }> = ({ t, A, cam }) => {
@@ -522,10 +524,10 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   const ball = ballPos(t, A);
 
   // ---- Hands (grip-point based: the Hand origin IS the pinch point) ----
-  // Hand A (plane): grips the keel top until LAUNCH_T, withdraws
+  // Hand A (plane): grips the keel top until launch, withdraws
   // up-left off-frame, returns at trans_end+0.4 to lift the plane.
-  const handAOpen = sstep((t - LAUNCH_T) / 0.25) * (1 - sstep((t - (A.trans_end + 0.8)) / 0.3));
-  const handAWithdraw = sstep((t - LAUNCH_T) / 0.6);
+  const handAOpen = sstep((t - A.launch) / 0.25) * (1 - sstep((t - (A.trans_end + 0.8)) / 0.3));
+  const handAWithdraw = sstep((t - A.launch) / 0.6);
   const handAReturn = sstep((t - (A.trans_end + 0.4)) / 0.6);
   const gripAF = Math.max(1 - handAWithdraw, handAReturn);
   const gripAX = (-4.4) + (plane.x - -4.4) * gripAF;
@@ -534,18 +536,18 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   // Hand B (ball): grips the ball top; keyframed through hold / withdraw /
   // pickup / rise / release / withdraw / carry-to-table. Grip Y = ball
   // top (ball.y + 0.5): hold 3.8, floor 1.0, table 2.8.
-  const handBOpen = sstep((t - A.payoff_w) / 0.25) * (1 - sstep((t - 12.2) / 0.3))
-    + sstep((t - 14.66) / 0.25) * (1 - sstep((t - A.trans_w) / 0.3));
+  const handBOpen = sstep((t - A.payoff_w) / 0.25) * (1 - sstep((t - A.ball_pickup) / 0.3))
+    + sstep((t - A.ball_drop2) / 0.25) * (1 - sstep((t - A.trans_w) / 0.3));
   const gripBX = interpolate(t,
-    [0, A.payoff_w, A.payoff_w + 0.5, 12.2, 14.66, A.ball_end, A.trans_w + 0.8, A.trans_w + 1.6, DURATION_S],
+    [0, A.payoff_w, A.payoff_w + 0.5, A.ball_pickup, A.ball_drop2, A.ball_end, A.trans_w + 0.8, A.trans_w + 1.6, DURATION_S],
     [BALL_X, BALL_X, -2.2, BALL_X, BALL_X, -2.2, BALL_X, -3.0, -3.0]);
   const gripBY = interpolate(t,
-    [0, A.payoff_w, A.payoff_w + 0.5, A.ball_w + 0.6, 12.2, 14.66, A.ball_end, A.trans_w + 0.8, A.trans_w + 1.6, DURATION_S],
+    [0, A.payoff_w, A.payoff_w + 0.5, A.ball_w + 0.6, A.ball_pickup, A.ball_drop2, A.ball_end, A.trans_w + 0.8, A.trans_w + 1.6, DURATION_S],
     [3.8, 3.8, 6.4, 6.4, 1.0, 3.8, 6.4, 1.0, 2.8, 2.8]);
 
   // ---- Beat opacities ----
   const liftOp = win(t, A.lift_w, A.lift_end);
-  const dragOp = (t > 14.66 && t < A.ball_end) ? win(t, 14.66, A.ball_end) : 0;
+  const dragOp = (t > A.ball_drop2 && t < A.ball_end) ? win(t, A.ball_drop2, A.ball_end) : 0;
 
   return (
     <>
@@ -616,7 +618,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
 
       {/* The plane + the ball */}
       <PaperPlane pos={plane} />
-      <CrumpledBall pos={ball} t={t} />
+      <CrumpledBall pos={ball} t={t} A={A} />
 
       {/* Air-flow lines + lift arrows (lift beat) */}
       <AirFlow t={t} plane={plane} op={liftOp} />
