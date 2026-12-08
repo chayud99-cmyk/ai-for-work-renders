@@ -6,8 +6,8 @@ import { DURATION_S, FPS, H, W } from "./timeline";
 
 const EMPTY: Timeline = { fps: FPS, duration_s: DURATION_S, anchors: {}, words: [] };
 
-// Duration is FIXED at 24.125 s (579 frames @ 24fps) — provisional take 9
-// (last word 23.60 + 0.525 s tail). It comes from the timeline file, never
+// Duration is FIXED at 22.5 s (540 frames @ 24fps) — final take 34
+// (last word 21.92 + 0.58 s tail). It comes from the timeline file, never
 // from an estimate. If the final take changes the duration, update
 // DURATION_S here AND in build_timeline_p29.py, then re-push.
 // Input props (e.g. a verification camera override passed via --props)
