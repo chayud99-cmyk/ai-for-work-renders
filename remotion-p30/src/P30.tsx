@@ -55,7 +55,7 @@ import { useThree } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 import { C, DURATION_S, FPS, guard, type CamOverride, type P30Props, type Timeline } from "./timeline";
-import { glowTexture, plasterTexture, setupEnv, woodTexture } from "./textures";
+import { glowTexture, handleWoodTexture, plasterTexture, setupEnv, woodTexture } from "./textures";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const sstep = (x: number) => {
@@ -94,22 +94,38 @@ function mulberry32(seed: number) {
 // ---- Layout (world units; floor y=0, wall at z=-1.35) ----
 const PLANK_TOP = 1.5;
 const NAIL_A = { x: -0.3, z: 1.3 };
-const NAIL_B = { x: 1.9, z: 1.3 };
+const NAIL_B = { x: 1.35, z: 1.3 };
 const THERMO = { x: -2.7, z: 1.3 };
-// Nail geometry: shaft 0..1.5, head top 1.59 above the plank surface.
-const NAIL_HEAD_TOP_0 = PLANK_TOP + 1.59; // 3.09
-// Hammer: grip pivot -> striking face offset along local +X.
-const FACE_X = 1.87;
-const THETA_RAISED = 0.8;
-const THETA_STRIKE = -0.08;
+// Nail geometry (v2 — real proportions; v1 was ~3x too fat/long):
+// shaft 0..0.55, head r 0.15, point to -0.13. Head top 0.60 above plank.
+// Nail total 0.68 vs handle 2.0 (~1/3); shaft dia 0.15 vs handle dia
+// 0.18-0.24 — clearly a nail, clearly smaller than the hammer.
+// (A real nail is ~20:1 shaft; 0.55/0.15 reads as a nail at phone scale
+// while the driven-in story keeps the visible stub short — v1 loop-1
+// proved a hairline shaft does not read at 360 px.)
+const NAIL_HEAD_TOP_0 = PLANK_TOP + 0.6; // 2.10
+// Hammer: pivot at the GRIP end, handle along local +X, head at the far
+// end. The striking face is at the BOTTOM of the head (local -Y), so at
+// impact the face is horizontal and lands FLUSH on the nail head.
+// (v1 put the face on the -X side of the head block — vertical at
+// impact, striking the nail from the side, never flush. That is why the
+// v1 hammer never visibly touched the nail.)
+// FACE_X = face centre x from pivot; FACE_DROP = face bottom below pivot.
+const FACE_X = 2.05;
+const FACE_DROP = 0.32;
+const HOVER_ANGLE = 0.55;
+const RAISED_ANGLE = 0.8;
+const IMPACT_ANGLE = 0;
 const REST_ANGLE = -0.06;
-const REST_PIVOT = { x: -2.0, y: PLANK_TOP + 0.14, z: 1.3 };
+const REST_PIVOT = { x: -2.0, y: PLANK_TOP + 0.2, z: 1.3 };
 
 // ---- Nail sink + heat glow (driven by the three hits) ----
+// v2: total sink 0.30 (was 1.0 — with the 0.55 shaft the v1 sink would
+// have buried the nail completely). Ends 0.25 proud: still a nail.
 const sinkAt = (t: number, A: Record<string, number>): number =>
-  0.35 * sstep((t - A.hit1) / 0.15) +
-  0.35 * sstep((t - A.hit2) / 0.15) +
-  0.3 * sstep((t - A.hit3) / 0.15);
+  0.12 * sstep((t - A.hit1) / 0.15) +
+  0.1 * sstep((t - A.hit2) / 0.15) +
+  0.08 * sstep((t - A.hit3) / 0.15);
 
 const glowAt = (t: number, A: Record<string, number>): number => {
   const base =
@@ -121,35 +137,52 @@ const glowAt = (t: number, A: Record<string, number>): number => {
   return Math.min(1, base) * pulse;
 };
 
-// ---- Hammer swing: windup lift -> fast strike -> rebound, per hit.
-// After the third hit the hammer settles onto the plank (rest pose).
+// ---- Hammer swing: windup lift -> fast strike -> CONTACT HOLD ->
+// rebound to hover, per hit. After the third hit the hammer settles
+// onto the plank (rest pose).
+// v2 — v1's swing was invisible: a 0.05 s strike + instant rebound meant
+// the head travelled ~1.6 units in ~1 frame, so no sampled frame ever
+// showed the hammer down, and the viewer saw a hammer floating
+// diagonally while the nail glowed on its own. The v2 swing is slow
+// enough to read (0.55 s windup, 0.15 s downswing) and HOLDS the face
+// flush on the nail head for 0.12 s (~3 frames) at every hit, so the
+// contact is visible in stills and in motion. The clang SFX lands at
+// the hit instant = the first contact frame.
 const strikeAngle = (t: number, A: Record<string, number>): number => {
   const hits = [A.hit1, A.hit2, A.hit3];
-  let ang = THETA_RAISED;
+  let ang = HOVER_ANGLE;
   for (const h of hits) {
-    if (t >= h - 0.4 && t < h - 0.05) {
-      ang = THETA_RAISED + 0.12 * sstep((t - (h - 0.4)) / 0.35);
-    } else if (t >= h - 0.05 && t < h) {
-      const p = (t - (h - 0.05)) / 0.05;
-      ang = THETA_RAISED + 0.12 + (THETA_STRIKE - (THETA_RAISED + 0.12)) * (p * p);
-    } else if (t >= h && t < h + 0.5) {
-      const p = (t - h) / 0.5;
-      ang = THETA_STRIKE + (THETA_RAISED - THETA_STRIKE) * easeOutQuad(p);
+    if (t >= h - 0.7 && t < h - 0.15) {
+      // windup: hover -> raised, slow enough to read
+      ang = HOVER_ANGLE + (RAISED_ANGLE - HOVER_ANGLE) * easeOutQuad((t - (h - 0.7)) / 0.55);
+    } else if (t >= h - 0.15 && t < h) {
+      // fast downswing, accelerating
+      const p = (t - (h - 0.15)) / 0.15;
+      ang = RAISED_ANGLE + (IMPACT_ANGLE - RAISED_ANGLE) * (p * p);
+    } else if (t >= h && t < h + 0.12) {
+      // CONTACT HOLD: face flush on the nail head
+      ang = IMPACT_ANGLE;
+    } else if (t >= h + 0.12 && t < h + 0.6) {
+      // rebound to hover
+      ang = IMPACT_ANGLE + (HOVER_ANGLE - IMPACT_ANGLE) * easeOutQuad((t - (h + 0.12)) / 0.48);
     }
   }
   return ang;
 };
 
-// Hammer grip pivot: tracks the sinking nail head so the face always
-// lands on the head; eases to the rest pose on the plank after trans_w.
-const hammerPivot = (t: number, A: Record<string, number>): { x: number; y: number; z: number; ang: number } => {
+// Hammer grip pivot: fixed at the strike position so the face lands on
+// the nail head at impact; tracks the sinking head (the grip follows the
+// nail down, as a hand would). Eases to the rest pose on the plank after
+// trans_w. Roll stays 0 through the swing (face down at impact); the
+// rest pose needs no roll either — the bell rests on the plank and the
+// face disc sits flush-buried under it, invisible from the camera.
+const hammerPivot = (t: number, A: Record<string, number>): { x: number; y: number; z: number; ang: number; roll: number } => {
   const sink = sinkAt(t, A);
   const headY = NAIL_HEAD_TOP_0 - sink;
-  // face lands on the head at strike angle: pivot = head - R(strike)*FACE_X
-  const sx = Math.cos(THETA_STRIKE) * FACE_X;
-  const sy = Math.sin(THETA_STRIKE) * FACE_X;
-  const px = NAIL_A.x - sx;
-  const py = headY - sy;
+  // face bottom lands on the head top at impact angle: pivot = head -
+  // R(impact) * (FACE_X, -FACE_DROP); impact angle is 0, so this is exact.
+  const px = NAIL_A.x - FACE_X;
+  const py = headY + FACE_DROP;
   const rest = sstep((t - A.trans_w) / 1.2);
   const ang = strikeAngle(t, A) * (1 - rest) + REST_ANGLE * rest;
   return {
@@ -157,37 +190,34 @@ const hammerPivot = (t: number, A: Record<string, number>): { x: number; y: numb
     y: py * (1 - rest) + REST_PIVOT.y * rest,
     z: NAIL_A.z * (1 - rest) + REST_PIVOT.z * rest,
     ang,
+    roll: 0,
   };
 };
 
 // ---- Nail geometry (from reference-nail.jpg) ----
-// Flat round head + straight cylindrical shaft + sharp point.
-// Loop-2 fix (f000-v2): the v1 code MERGED the three indexed
-// cylinder/cone geometries by concatenating positions WITHOUT the index
-// — the triangle soup rendered as a garbage white spike. Do NOT merge:
-// three separate meshes in one group, one shared material.
-// (Loop-1: shaft r 0.085 read as a hairline at phone scale — shaft r
-// 0.16 and head r 0.34 are needed to read as a nail at ~360 px.)
-// Loop-4 fix (f140/f227-v4): NailA's uniform emissive made the whole
-// nail one orange pillar — the head disc vanished into the shaft. The
-// head (struck, hottest) keeps the full glow, the shaft/point get a
-// weaker glow so the steel still reads through. headMaterial is
-// optional: NailB passes one material for all three meshes.
+// Flat round head + thin straight shaft + sharp point — NOT a screw (no
+// threads) and NOT a bolt (no hex head). v2 proportions (v1: shaft r
+// 0.16 x 1.5 long — fatter than the handle, as long as it, read as a
+// pink peg / giant bolt): shaft r 0.075, length 0.55, head r 0.15
+// (2x shaft, as on a real common nail), point cone to -0.13.
+// Three separate meshes in one group, one shared material (v1 loop-2:
+// merging indexed geometries without the index rendered a garbage
+// white spike — never merge).
 const NailMeshes: React.FC<{ material: React.ReactNode; headMaterial?: React.ReactNode }> = ({ material, headMaterial }) => (
   <>
     {/* shaft */}
-    <mesh position={[0, 0.75, 0]} castShadow receiveShadow>
-      <cylinderGeometry args={[0.16, 0.16, 1.5, 12]} />
+    <mesh position={[0, 0.275, 0]} castShadow receiveShadow>
+      <cylinderGeometry args={[0.075, 0.075, 0.55, 12]} />
       {material}
     </mesh>
     {/* flat round head */}
-    <mesh position={[0, 1.545, 0]} castShadow receiveShadow>
-      <cylinderGeometry args={[0.34, 0.34, 0.1, 16]} />
+    <mesh position={[0, 0.575, 0]} castShadow receiveShadow>
+      <cylinderGeometry args={[0.15, 0.15, 0.05, 16]} />
       {headMaterial ?? material}
     </mesh>
     {/* sharp point (hidden inside the plank) */}
-    <mesh position={[0, -0.125, 0]} rotation={[Math.PI, 0, 0]}>
-      <coneGeometry args={[0.16, 0.25, 12]} />
+    <mesh position={[0, -0.065, 0]} rotation={[Math.PI, 0, 0]}>
+      <coneGeometry args={[0.075, 0.13, 12]} />
       {material}
     </mesh>
   </>
@@ -227,8 +257,14 @@ const NailA: React.FC<{ t: number; A: Record<string, number> }> = ({ t, A }) => 
 };
 
 const NailB: React.FC = () => {
+  // v2: x 1.35 (was 1.9 — the nail drifted off the right edge at t=7-10,
+  // only the head disc visible). Now spans x 0.78-1.48, fully in frame
+  // at every camera key. Lies on the plank: centre 0.12 above the top
+  // with a 0.12 rad tilt so the head rim and the shaft near the point
+  // both touch (v1 floated 0.14 above the plank). Same model as NailA —
+  // one consistent nail, hot vs cold is only the glow.
   return (
-    <group position={[NAIL_B.x, PLANK_TOP + 0.3, NAIL_B.z]} rotation={[0, 0.4, Math.PI / 2]}>
+    <group position={[NAIL_B.x, PLANK_TOP + 0.12, NAIL_B.z]} rotation={[0, 0.4, Math.PI / 2 - 0.12]}>
       <NailMeshes
         material={
           <meshStandardMaterial color="#7E848C" roughness={0.4} metalness={0.7} envMapIntensity={0.6} />
@@ -238,46 +274,88 @@ const NailB: React.FC = () => {
   );
 };
 
-// ---- Claw hammer (from reference-hammer.jpg) ----
-// Grip pivot at the origin, handle along local +X, head at the far end:
-// flat circular face on the -X side of the head block, curved V-notched
-// claw on the +X side, wooden handle with a darker grip section.
-const Hammer: React.FC<{ pivot: { x: number; y: number; z: number; ang: number } }> = ({ pivot }) => {
+// ---- Claw blade profile (extruded flat steel, V-notch at the tip) ----
+// The real claw silhouette from reference-hammer.jpg: a flat forging
+// that rises from the bell top, curves back over the handle, and forks
+// into two prongs. v2 loop-1: a torus tube + cone tips read as a bent
+// PIPE, not a claw — a claw is flat, so it is one extruded profile.
+const clawGeometry = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(2.18, 0.12);
+  s.quadraticCurveTo(2.1, 0.5, 1.8, 0.56); // outer edge -> outer prong tip
+  s.lineTo(1.9, 0.4); // V-notch inner point
+  s.lineTo(1.98, 0.48); // inner prong tip
+  s.quadraticCurveTo(2.06, 0.3, 2.14, 0.1); // inner edge back down
+  s.lineTo(2.18, 0.12);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.13, bevelEnabled: false });
+  g.translate(0, 0, -0.065);
+  return g;
+})();
+// v2 REBUILD — v1 was a toy: a grey BOX head, a torus PIPE sticking out
+// of the top as the "claw", a plain tan cylinder handle, and the face on
+// the -X side of the head block so it struck the nail edge-on and never
+// visibly touched it. The v2 hammer is built the way a real claw hammer
+// is built (see the reference photo):
+// - handle along local +X, hickory wood WITH GRAIN (handleWoodTexture),
+//   tapered (thicker at the grip), darker grip section with ring grooves.
+// - head at the far end with its long axis along local Y (PERPENDICULAR
+//   to the handle, as on a real hammer): a cylindrical steel bell, a
+//   FLAT circular face on the BOTTOM (facing down, -Y) with a slight
+//   bevel, and a curved horn claw on TOP that splits into two prongs.
+// - at impact the handle is horizontal, so the face is horizontal and
+//   lands FLUSH on the nail head (see hammerPivot: face bottom == head
+//   top at the hit instant, held 0.12 s).
+// Grip pivot at the origin; the face centre is at local (2.05, -0.28),
+// face bottom at local y -0.32 (FACE_DROP).
+const Hammer: React.FC<{ pivot: { x: number; y: number; z: number; ang: number; roll: number } }> = ({ pivot }) => {
   return (
-    <group position={[pivot.x, pivot.y, pivot.z]} rotation={[0, 0, pivot.ang]}>
-      {/* handle: tapered wood cylinder along +X */}
+    <group position={[pivot.x, pivot.y, pivot.z]} rotation={[pivot.roll, 0, pivot.ang]}>
+      {/* handle: tapered hickory with grain, thicker at the grip end */}
       <mesh position={[1.0, 0, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.1, 0.14, 2.0, 12]} />
-        <meshStandardMaterial color={C.handleWood} roughness={0.7} metalness={0} />
+        <cylinderGeometry args={[0.09, 0.12, 2.0, 12]} />
+        <meshStandardMaterial map={handleWoodTexture()} roughness={0.7} metalness={0} />
       </mesh>
-      {/* grip section (darker, at the pivot end) */}
+      {/* grip section (darker wood, at the pivot end) */}
       <mesh position={[0.35, 0, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.15, 0.16, 0.7, 12]} />
+        <cylinderGeometry args={[0.13, 0.14, 0.7, 12]} />
         <meshStandardMaterial color={C.gripDark} roughness={0.8} metalness={0} />
       </mesh>
-      {/* head block: darker steel so it reads grey, not blown white
-          (f000 loop-1: #C8CCD2 + metalness 0.85 rendered as a white box;
-          f000-v3 loop-3: #9AA0A8 still blew out on the top face) */}
-      <mesh position={[2.25, 0, 0]} castShadow>
-        <boxGeometry args={[0.5, 0.38, 0.3]} />
-        <meshStandardMaterial color="#7E848C" roughness={0.55} metalness={0.5} envMapIntensity={0.4} />
+      {/* grip rings */}
+      {[0.15, 0.32, 0.49].map((x) => (
+        <mesh key={x} position={[x, 0, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.145, 0.145, 0.03, 12]} />
+          <meshStandardMaterial color="#6B4A2F" roughness={0.85} metalness={0} />
+        </mesh>
+      ))}
+      {/* eye: the handle passes through the head here */}
+      <mesh position={[1.98, 0, 0]} castShadow>
+        <boxGeometry args={[0.24, 0.22, 0.2]} />
+        <meshStandardMaterial color="#5A5E64" roughness={0.5} metalness={0.6} envMapIntensity={0.5} />
       </mesh>
-      {/* striking face: flat disc facing -X */}
-      <mesh position={[1.97, 0, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.22, 0.22, 0.16, 20]} />
-        <meshStandardMaterial color="#8A9098" roughness={0.5} metalness={0.6} envMapIntensity={0.5} />
+      {/* bell: cylindrical steel head, long axis along Y (perpendicular
+          to the handle) — no flat box top to blow out white */}
+      <mesh position={[2.05, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.18, 0.18, 0.42, 20]} />
+        <meshStandardMaterial color="#6E747C" roughness={0.45} metalness={0.6} envMapIntensity={0.5} />
       </mesh>
-      {/* claw: ONE curved claw arcing up-back from the head block.
-          Loop-2 fix (f000-v2): the two-box arc read as two disconnected
-          white sticks. A torus arc is one smooth curve — the classic
-          claw silhouette from the reference photo — darker steel so it
-          does not blow out to white. Loop-3 fix (f000-v3): the torus
-          centre (2.3, 0.1) left the arc floating 0.3 clear of the
-          block — centre (2.0, -0.1) puts the arc start INSIDE the
-          block's right edge so the claw is attached. */}
-      <mesh position={[2.0, -0.1, 0]} scale={[1, 1, 0.55]} castShadow>
-        <torusGeometry args={[0.5, 0.09, 10, 24, 1.5]} />
-        <meshStandardMaterial color="#7A7F87" roughness={0.5} metalness={0.65} envMapIntensity={0.5} />
+      {/* chamfer rings, bell -> face and bell -> claw */}
+      <mesh position={[2.05, -0.22, 0]} castShadow>
+        <cylinderGeometry args={[0.18, 0.2, 0.06, 20]} />
+        <meshStandardMaterial color="#757B83" roughness={0.45} metalness={0.6} envMapIntensity={0.5} />
+      </mesh>
+      <mesh position={[2.05, 0.22, 0]} castShadow>
+        <cylinderGeometry args={[0.15, 0.18, 0.06, 20]} />
+        <meshStandardMaterial color="#757B83" roughness={0.45} metalness={0.6} envMapIntensity={0.5} />
+      </mesh>
+      {/* striking face: flat disc facing DOWN (-Y), slightly polished */}
+      <mesh position={[2.05, -0.28, 0]} castShadow>
+        <cylinderGeometry args={[0.2, 0.2, 0.08, 20]} />
+        <meshStandardMaterial color="#9AA0A8" roughness={0.35} metalness={0.7} envMapIntensity={0.5} />
+      </mesh>
+      {/* claw: flat steel blade with a V-notch at the tip (see
+          clawGeometry above) — the real claw silhouette, not a pipe */}
+      <mesh geometry={clawGeometry} castShadow>
+        <meshStandardMaterial color="#7A7F87" roughness={0.45} metalness={0.65} envMapIntensity={0.5} />
       </mesh>
     </group>
   );
@@ -292,7 +370,7 @@ const HEAT_PARTICLES = (() => {
       phase: rnd(),
       dx: (rnd() - 0.5) * 0.5,
       dz: (rnd() - 0.5) * 0.4,
-      r: 0.04 + rnd() * 0.04,
+      r: 0.03 + rnd() * 0.03,
       speed: 0.35 + rnd() * 0.25,
     });
   }
@@ -307,7 +385,7 @@ const HeatParticles: React.FC<{ t: number; A: Record<string, number> }> = ({ t, 
     <group>
       {HEAT_PARTICLES.map((p, i) => {
         const cyc = ((t * p.speed + p.phase) % 1 + 1) % 1;
-        const y = headY - 0.2 + cyc * 1.7;
+        const y = headY - 0.1 + cyc * 1.2;
         const x = NAIL_A.x + p.dx * (0.4 + cyc) + 0.08 * Math.sin(t * 2 + i * 2.3);
         const op = glow * (1 - cyc) * 0.9;
         return (
@@ -345,10 +423,10 @@ const HitSparks: React.FC<{ t: number; A: Record<string, number> }> = ({ t, A })
             {SPARK_DIRS.map((d, i) => (
               <mesh
                 key={i}
-                position={[NAIL_A.x + d.dx * dt * 3.2, headY + d.dy * dt * 3.2, NAIL_A.z + d.dz * dt * 3.2]}
+                position={[NAIL_A.x + d.dx * dt * 2.4, headY + d.dy * dt * 2.4, NAIL_A.z + d.dz * dt * 2.4]}
                 rotation={[0, 0, Math.atan2(d.dy, d.dx)]}
               >
-                <boxGeometry args={[0.2, 0.03, 0.03]} />
+                <boxGeometry args={[0.14, 0.025, 0.025]} />
                 <meshBasicMaterial color={C.spark} transparent opacity={op} />
               </mesh>
             ))}
@@ -425,9 +503,13 @@ const CameraRig: React.FC<{ t: number; A: Record<string, number>; cam?: CamOverr
   // view right — the thermometer left the frame and the hammer handle
   // was cut at the left edge. The energy bars are an HTML overlay
   // (camera-independent), so the pan served nothing: hold -0.35.
+  // v2 loop-1 fix (f240-v2): number-beat lookX -1.5 cut nail B off the
+  // right edge (only its head disc visible at t=10). -1.1 keeps nail B
+  // fully in frame AND the thermometer in frame (thermometer x -2.7 is
+  // at screen ~215 px; nail B spans screen ~922-1064 px).
   const lookX = cam
     ? (cam.lookX ?? 0)
-    : interpolate(t, K, [-0.35, -0.35, -0.1, -0.1, -0.6, -0.6, -1.5, -1.5, -0.35, -0.35, -0.35, -0.35, -0.35, -0.35]);
+    : interpolate(t, K, [-0.35, -0.35, -0.1, -0.1, -0.6, -0.6, -1.1, -1.1, -0.35, -0.35, -0.35, -0.35, -0.35, -0.35]);
   camera.position.set(Math.sin(angle) * dist, y, Math.cos(angle) * dist);
   camera.lookAt(lookX, lookY, 0);
   return null;
@@ -532,7 +614,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
 
       {/* Heat glow sprite around the hot nail head */}
       {glowV > 0.01 && (
-        <sprite position={[NAIL_A.x, headY, NAIL_A.z]} scale={[1.2 + glowV * 1.8, 1.2 + glowV * 1.8, 1]}>
+        <sprite position={[NAIL_A.x, headY, NAIL_A.z]} scale={[0.8 + glowV * 1.2, 0.8 + glowV * 1.2, 1]}>
           <spriteMaterial map={glow} color={C.nailGlow} transparent opacity={0.45 * glowV} depthWrite={false} />
         </sprite>
       )}
