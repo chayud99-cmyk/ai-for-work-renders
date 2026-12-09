@@ -307,7 +307,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
   const glowOp = win(t, A.payoff_w, A.end_last);
   // cold tint grows across payoff + mechanism, holds to the end
   const coldTint = sstep((t - A.payoff_w) / Math.max(0.01, (A.mech_end - A.payoff_w)));
-  const thermoOp = win(t, A.payoff_w, A.number_end);
+  const thermoOp = win(t, 0, A.number_end); // thermometers from frame 0 (spec §C: hook has two identical thermometers) — Panel QC 9 Dec 2026: absent in hook, only from payoff
 
   return (
     <>
@@ -404,7 +404,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
       {/* Heat arrows: fast blue the whole steel spoon, slow amber dying
           halfway on the wooden spoon */}
       <HeatArrows x={SPOON.metalX} t={t} op={arrowsOp} speed={0.55} count={6} color={C.coldBlue} fadeHalf={false} />
-      <HeatArrows x={SPOON.woodX} t={t} op={arrowsOp} speed={0.12} count={2} color={C.amber} fadeHalf />
+      <HeatArrows x={SPOON.woodX} t={t} op={arrowsOp} speed={0.18} count={3} color={C.amber} fadeHalf /> // Panel QC 9 Dec 2026: 2 arrows @0.12 were nearly invisible — 3 @0.18 keeps "slow, few, fade halfway" but reads
 
       {/* Identical thermometers (equal columns — same temperature) */}
       {thermoOp > 0.01 && (
@@ -429,8 +429,13 @@ const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
     { t0: A.hook_start, t1: A.payoff_w, id: "labels-hook" },
     { t0: A.payoff_w, t1: A.mech_w, id: "pill-payoff" },
     { t0: A.mech_w, t1: A.mech_end, id: "pill-mech" },
-    { t0: A.number_w, t1: A.number_end, id: "number-126" },
-    { t0: A.number_w, t1: A.number_end, id: "bars-126" },
+    // The 126x text + bars MUST use the SPOKEN number-phrase window
+    // [number_phrase_w, number_phrase_end] (12.02-13.58), NOT
+    // [number_w, number_end] (10.16-12.02, the clause before the number).
+    // Panel QC 9 Dec 2026 (Rule 16 FAIL): the old window showed the bars
+    // BEFORE "seratus" was spoken and hid them DURING the number phrase.
+    { t0: A.number_phrase_w, t1: A.number_phrase_end, id: "number-126" },
+    { t0: A.number_phrase_w, t1: A.number_phrase_end, id: "bars-126" },
     { t0: A.cta_w, t1: A.end_last, id: "pill-cta" },
   ];
   const op = (id: string): number => {
@@ -438,9 +443,9 @@ const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
     if (!L) throw new Error(`layer ${id} missing`);
     return win(t, L.t0, L.t1);
   };
-  // Bars grow across the number beat: steel to full width, wood a sliver
-  // (126:1). The ONE number in the video is 126x — no other digits.
-  const barP = sstep((t - A.number_w) / Math.max(0.01, (A.number_end - A.number_w)));
+  // Bars grow across the number PHRASE (seratus -> lipat.), not the
+  // clause before it. The ONE number in the video is 126x — no other digits.
+  const barP = sstep((t - A.number_phrase_w) / Math.max(0.01, (A.number_phrase_end - A.number_phrase_w)));
   const pill: React.CSSProperties = {
     position: "absolute",
     left: "50%",
@@ -490,8 +495,10 @@ const Labels: React.FC<{ tl: Timeline }> = ({ tl }) => {
         126× LEBIH CEPAT
       </div>
 
-      {/* comparison bars (number beat) */}
-      <div style={{ position: "absolute", left: 190, top: 560, width: 700, opacity: op("bars-126") }}>
+      {/* comparison bars (number beat). Dark backing panel so the wood
+          sliver (spoonWood on a wood table) actually reads — Panel QC
+          9 Dec 2026: the 4px wood bar was invisible against the table. */}
+      <div style={{ position: "absolute", left: 190, top: 560, width: 700, opacity: op("bars-126"), backgroundColor: "rgba(0,0,0,0.45)", borderRadius: 20, padding: "16px 20px" }}>
         <div style={{ display: "flex", alignItems: "center", marginBottom: 18 }}>
           <div style={{ width: 90, fontFamily: "Arial, Helvetica, 'DejaVu Sans', sans-serif", fontWeight: 800, fontSize: 30, color: "#FFFFFF", textShadow: "0 2px 8px rgba(0,0,0,0.8)" }}>BAJA</div>
           <div style={{ width: Math.max(4, 600 * barP), height: 34, backgroundColor: C.coldBlue, borderRadius: 17 }} />
