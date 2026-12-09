@@ -264,15 +264,22 @@ const Thermometer: React.FC<{ x: number }> = ({ x }) => (
 const CameraRig: React.FC<{ t: number; A: Record<string, number>; cam?: CamOverride }> = ({ t, A, cam }) => {
   const camera = useThree((s) => s.camera);
   const K = [0, A.hook_end, A.payoff_w, A.payoff_end, A.mech_w, A.mech_end, A.number_w, A.number_end, A.cta_w, A.end_last, DURATION_S];
+  // Panel QC round 2 (9 Des 2026): hook 0–2.0 s FROZEN — mean abs diff
+  // 0.006–0.015 per 0.5 s, glow pixels byte-identical. Root cause: camera
+  // keyframes at t=0 and hook_end were IDENTICAL (angle/dist/y all flat)
+  // AND glowOp started at payoff (2.58 s), so nothing in the 3D scene
+  // moved during the hook. Fix v3: gentle camera drift ONLY in the
+  // 0→hook_end segment (t=0 values differ, hook_end onward UNCHANGED —
+  // no regression on later beats) + glow alive from frame 0.
   const angle = cam
     ? cam.angle
-    : interpolate(t, K, [-0.04, -0.04, -0.04, -0.04, -0.06, -0.06, -0.03, -0.03, -0.04, -0.04, -0.04]);
+    : interpolate(t, K, [-0.06, -0.04, -0.04, -0.04, -0.06, -0.06, -0.03, -0.03, -0.04, -0.04, -0.04]);
   const dist = cam
     ? (cam.dist ?? 12.0)
-    : interpolate(t, K, [12.0, 12.0, 11.6, 11.6, 11.5, 11.5, 13.5, 13.5, 12.0, 12.0, 12.0]);
+    : interpolate(t, K, [12.2, 12.0, 11.6, 11.6, 11.5, 11.5, 13.5, 13.5, 12.0, 12.0, 12.0]);
   const y = cam
     ? (cam.y ?? 8.0)
-    : interpolate(t, K, [8.0, 8.0, 7.9, 7.9, 7.5, 7.5, 8.5, 8.5, 8.0, 8.0, 8.0]);
+    : interpolate(t, K, [8.1, 8.0, 7.9, 7.9, 7.5, 7.5, 8.5, 8.5, 8.0, 8.0, 8.0]);
   const lookY = cam
     ? (cam.lookY ?? 1.7)
     : interpolate(t, K, [1.7, 1.7, 1.7, 1.7, 1.6, 1.6, 1.7, 1.7, 1.7, 1.7, 1.7]);
@@ -304,7 +311,7 @@ const Scene: React.FC<{ tl: Timeline; cam?: CamOverride }> = ({ tl, cam }) => {
 
   // ---- Beat opacities ----
   const arrowsOp = win(t, A.payoff_w, A.end_last);
-  const glowOp = win(t, A.payoff_w, A.end_last);
+  const glowOp = win(t, 0, A.end_last); // v3 fix: glow + rising particles alive from frame 0 (Panel QC round 2: hook frozen 0–2.0 s because glowOp started at payoff) — the hand's warmth is the premise of the paradox, same logic as thermoOp from frame 0
   // cold tint grows across payoff + mechanism, holds to the end
   const coldTint = sstep((t - A.payoff_w) / Math.max(0.01, (A.mech_end - A.payoff_w)));
   const thermoOp = win(t, 0, A.number_end); // thermometers from frame 0 (spec §C: hook has two identical thermometers) — Panel QC 9 Dec 2026: absent in hook, only from payoff
