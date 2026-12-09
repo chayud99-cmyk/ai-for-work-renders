@@ -57,6 +57,7 @@ export const REQUIRED: string[] = [
   "payoff_w", "payoff_end",
   "mech_w", "mech_end",
   "number_w", "number_end",
+  "number_phrase_w", "number_phrase_end",
   "cta_w", "end_last",
 ];
 
