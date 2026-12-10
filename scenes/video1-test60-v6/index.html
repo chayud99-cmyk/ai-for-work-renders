@@ -1,0 +1,2744 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <!-- Vendored locally (no network at render time): gsap 3.15.0, three r149 UMD -->
+    <script src="assets/lib/gsap.min.js"></script>
+    <script src="assets/lib/SplitText.js"></script>
+    <script src="assets/lib/DrawSVGPlugin.js"></script>
+    <script src="assets/lib/MotionPathPlugin.js"></script>
+    <script src="assets/lib/three.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        margin: 0; width: 1920px; height: 1080px;
+        overflow: hidden; background: #0b1220;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+      #root { width: 100%; height: 100%; position: relative; }
+      #scene, #diagram {
+        position: absolute; inset: 0;
+        width: 1920px; height: 1080px; display: block;
+      }
+      #diagram { z-index: 2; pointer-events: none; }
+      #overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; color: #f2f5f9; }
+      .hidden { display: none !important; }
+      /* Part / rule tag, top-left */
+      #partTag {
+        position: absolute; top: 56px; left: 96px;
+        font-size: 36px; font-weight: 700; letter-spacing: 3px;
+        color: #f5a623; text-transform: uppercase;
+        background: rgba(5,9,18,0.78); border-radius: 999px; padding: 12px 26px;
+      }
+      #partTag .sub { color: #9fb3c8; letter-spacing: 2px; font-size: 30px; }
+      /* Hook text, centre */
+      #hookText {
+        position: absolute; left: 0; right: 0; top: 400px;
+        text-align: center; font-size: 120px; font-weight: 900;
+        letter-spacing: 6px; color: #ffffff;
+        text-shadow: 0 4px 24px rgba(0,0,0,0.65);
+      }
+      #subText {
+        position: absolute; left: 50%; right: auto; top: 560px;
+        transform: translateX(-50%);
+        width: max-content; max-width: 1760px;
+        background: rgba(5,9,18,0.78); border-radius: 999px; padding: 14px 36px;
+        text-align: center; font-size: 48px; font-weight: 700;
+        color: #ffd27a; letter-spacing: 2px;
+      }
+      /* Rule cards row — v6 text-size fix (Bos 14:24/14:25: text too small,
+         UI may grow a bit, readability wins): cards + fonts enlarged
+         (224→300px, 22→32px) but kept in the lower third (top 800) so the
+         city stays visible. Reverses the v5 D11 font shrink (28→22px). */
+      #ruleCards {
+        position: absolute; left: 0; right: 0; top: 800px;
+        display: flex; justify-content: center; gap: 16px;
+      }
+      .ruleCard {
+        width: 300px; padding: 18px 14px; text-align: center;
+        background: rgba(245,166,35,0.94); color: #0b1220;
+        border-radius: 10px; font-size: 32px; font-weight: 900; letter-spacing: 2px;
+      }
+      .ruleCard .n { display: block; font-size: 28px; font-weight: 700; color: #5b3a00; margin-bottom: 8px; letter-spacing: 3px; }
+      /* Big number + label — v6 text-size fix (Bos 14:24/14:25): restored to
+         120px / 36px (v5 D11 shrink 120→96px / 34→28px reversed), kept in
+         the lower third (top 712 / 856) so the centre third shows the city.
+         Graph panel bottom is y=704; bigNum top 712 clears it. */
+      #bigNum {
+        position: absolute; left: 50%; top: 712px; transform: translateX(-50%);
+        width: max-content; max-width: 1760px; padding: 6px 44px;
+        background: rgba(5,9,18,0.72); border-radius: 18px; line-height: 1.05;
+        text-align: center; font-size: 120px; font-weight: 900; color: #f5a623;
+        text-shadow: 0 4px 24px rgba(0,0,0,0.6);
+      }
+      #bigLabel {
+        position: absolute; left: 50%; top: 856px; transform: translateX(-50%);
+        width: max-content; max-width: 1760px; padding: 8px 26px;
+        background: rgba(5,9,18,0.72); border-radius: 999px;
+        text-align: center; font-size: 36px; font-weight: 700; color: #f2f5f9;
+      }
+      /* Document card */
+      #docCard {
+        position: absolute; left: 120px; top: 230px; width: 700px;
+        background: rgba(242,245,249,0.97); color: #0b1220;
+        border-radius: 12px; padding: 28px 32px;
+        box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+      }
+      #docCard h2 { font-size: 36px; font-weight: 900; margin-bottom: 14px; color: #0b1220; }
+      #docCard p { font-size: 34px; line-height: 1.45; color: #24344a; }
+      #docCard .big { font-size: 64px; font-weight: 900; color: #b45309; margin: 10px 0; }
+      /* Stamp */
+      #stampText {
+        position: absolute; right: 140px; top: 300px;
+        font-size: 64px; font-weight: 900; color: #ef5350;
+        border: 6px solid #ef5350; border-radius: 12px; padding: 14px 22px;
+        transform: rotate(-6deg); background: rgba(255,255,255,0.92);
+        text-align: center; line-height: 1.1;
+      }
+      /* Gauge */
+      #gaugeWrap {
+        position: absolute; left: 50%; top: 300px; width: 760px; margin-left: -380px;
+        text-align: center;
+      }
+      #gaugeWrap .gLabel { font-size: 36px; font-weight: 700; color: #f2f5f9; margin-bottom: 18px; }
+      #gaugeBar { height: 46px; background: #1e293b; border-radius: 23px; overflow: hidden; border: 2px solid #5b7fa6; }
+      #gaugeFill { height: 100%; background: #f5a623; width: 0%; }
+      #gaugeVal { font-size: 110px; font-weight: 900; color: #f5a623; margin-top: 16px; }
+      #gaugeNote { font-size: 34px; color: #9fb3c8; margin-top: 8px; }
+      /* Bill */
+      #billList {
+        position: absolute; left: 120px; top: 200px; width: 900px;
+        background: rgba(11,18,32,0.88); border: 2px solid #5b7fa6; border-radius: 12px;
+        padding: 24px 28px;
+      }
+      #billList h2 { font-size: 34px; color: #f5a623; margin-bottom: 16px; letter-spacing: 2px; }
+      .billRow { display: flex; justify-content: space-between; font-size: 34px; padding: 10px 0; border-bottom: 1px solid #2a3a52; color: #f2f5f9; }
+      .billRow.total { border-bottom: none; font-weight: 900; color: #f5a623; font-size: 40px; padding-top: 16px; }
+      /* Caption bar, bottom */
+      #captionBar {
+        position: absolute; left: 80px; right: 80px; bottom: 64px;
+        text-align: center; font-size: 40px; font-weight: 700; color: #ffffff;
+        text-shadow: 0 2px 12px rgba(0,0,0,0.7);
+      }
+      /* Dim layer for diagram-led beats */
+      #dim { position: absolute; inset: 0; background: rgba(5,9,18,0.55); z-index: 1; }
+      /* Ending line */
+      #endLine {
+        position: absolute; left: 120px; right: 120px; top: 430px;
+        text-align: center; font-size: 64px; font-weight: 900; line-height: 1.25; color: #ffffff;
+        text-shadow: 0 4px 24px rgba(0,0,0,0.65);
+      }
+      #endLine .amber { color: #f5a623; }
+      /* --- Skill-applied motion: SplitText mask reveal, pills, pin, SVG fx layer --- */
+      .wmask { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 0.08em; margin-bottom: -0.08em; }
+      .wword { display: inline-block; will-change: transform, opacity; }
+      #fxSvg { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+      #mapPin {
+        position: absolute; left: 960px; top: 540px; z-index: 3; pointer-events: none;
+        width: 0; height: 0; transform: translate(-50%, -100%);
+      }
+      /* v7 pin, DOM version: matte amber ball + stem, ~50% smaller than the
+         old red/white pin; the stem lands on the ground ring (#mapPinRing). */
+      #mapPin .pinHead {
+        width: 30px; height: 30px; margin-left: -15px; margin-top: -62px;
+        background: #f5a623; border: 2px solid #8a5a00; border-radius: 50%;
+        box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+      }
+      #mapPin .pinStem {
+        width: 6px; height: 30px; margin-left: -3px; margin-top: 0;
+        background: #f5a623; border-radius: 3px;
+        box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+      }
+      #mapPin .pinDot {
+        width: 11px; height: 11px; margin-left: -5.5px; margin-top: -50px;
+        background: #0b1220; border-radius: 50%; position: relative;
+      }
+      /* Ground ring the pin lands on (beat 5): amber ellipse at the anchor. */
+      #mapPinRing {
+        position: absolute; left: 960px; top: 540px; z-index: 3; pointer-events: none;
+        width: 90px; height: 26px; margin: 0;
+        border: 4px solid #f5a623; border-radius: 50%;
+        transform: translate(-50%, -50%); opacity: 0;
+      }
+      /* Vignette grade (v7 Tier 4): subtle dark corners, lifts the render edge off. */
+      #vignette {
+        position: absolute; inset: 0; z-index: 0; pointer-events: none;
+        background: radial-gradient(ellipse 78% 78% at 50% 50%,
+          rgba(0,0,0,0) 58%, rgba(4,6,12,0.22) 100%);
+      }
+      .pill {
+        display: inline-block; background: #f5a623; color: #0b1220;
+        font-weight: 900; border-radius: 999px; padding: 8px 22px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="60"
+      data-width="1920"
+      data-height="1080"
+      data-fps="30"
+    >
+      <canvas id="scene" class="clip" data-start="0" data-duration="60" data-track-index="0" data-layout-allow-overflow></canvas>
+      <canvas id="diagram" class="clip" data-start="0" data-duration="60" data-track-index="1"></canvas>
+      <div id="dim" class="hidden"></div>
+      <!-- SVG fx layer: DrawSVG routes / circle / graph + MotionPath dots (screen space, same coords as the 2D diagram canvas) -->
+      <svg id="fxSvg" width="1920" height="1080" viewBox="0 0 1920 1080">
+        <g id="usRoutesG" class="hidden" fill="none" stroke="#f5a623" stroke-width="5" stroke-linecap="round">
+          <path id="usR0" d="M220 480 L600 460 L1000 440 L1450 440" />
+          <path id="usR1" d="M400 320 L500 510 L650 760" />
+          <path id="usR2" d="M900 300 L950 510 L1000 760" />
+          <path id="usR3" d="M1300 310 L1250 540 L1150 780" />
+          <path id="usR4" d="M250 560 L700 580 L1200 560 L1550 540" />
+          <path id="usR5" d="M600 760 L1000 710 L1400 660" />
+        </g>
+        <circle id="routeDot" r="12" fill="#e5484d" stroke="#ffffff" stroke-width="3" class="hidden" />
+        <g id="parkCircleG" class="hidden" fill="none">
+          <circle id="parkArc" cx="960" cy="560" r="230" stroke="#5b7fa6" stroke-width="3" />
+          <circle id="parkN0" cx="960" cy="330" r="26" fill="#f5a623" stroke="none" />
+          <circle id="parkN1" cx="1420" cy="560" r="26" fill="#f5a623" stroke="none" />
+          <circle id="parkN2" cx="960" cy="790" r="26" fill="#f5a623" stroke="none" />
+          <circle id="parkN3" cx="500" cy="560" r="26" fill="#f5a623" stroke="none" />
+          <text id="parkL0" x="960" y="396" font-family="Arial, sans-serif" font-size="36" font-weight="900" fill="#f2f5f9" text-anchor="middle">FREE PARKING</text>
+          <text id="parkL1" x="1420" y="626" font-family="Arial, sans-serif" font-size="36" font-weight="900" fill="#f2f5f9" text-anchor="middle">MEASURED DEMAND</text>
+          <text id="parkL2" x="960" y="856" font-family="Arial, sans-serif" font-size="36" font-weight="900" fill="#f2f5f9" text-anchor="middle">REQUIRED BY LAW</text>
+          <text id="parkL3" x="500" y="626" font-family="Arial, sans-serif" font-size="36" font-weight="900" fill="#f2f5f9" text-anchor="middle">MORE FREE PARKING</text>
+        </g>
+        <g id="nlPathsG" class="hidden" fill="none" stroke="#f5a623" stroke-width="4" stroke-linecap="round">
+          <path id="nlP0" d="M430 300 L520 360 L580 450" />
+          <path id="nlP1" d="M450 500 L540 560 L580 650" />
+          <path id="nlP2" d="M420 650 L500 700 L580 720" />
+          <path id="nlP3" d="M480 280 L500 450 L520 620" />
+        </g>
+        <circle id="nlDot" r="11" fill="#e5484d" stroke="#ffffff" stroke-width="3" class="hidden" />
+        <g id="graphG" class="hidden" fill="none">
+          <!-- DE-UI (v5 fix D11): panel shrunk ~20% (700x180 -> 560x144) and
+               moved above the big number (y 560-704) so the centre third
+               stays city. Path points re-scaled by hand (x' = 690+(x-620)*0.8,
+               y' = 560+(y-620)*0.8) so the MotionPath dot still rides the tip. -->
+          <rect x="690" y="560" width="560" height="144" rx="14" fill="rgba(5,9,18,0.72)" stroke="#5b7fa6" stroke-width="2" />
+          <path id="graphPath" d="M722 672 L818 662 L930 650 L1042 622 L1138 600 L1202 586" stroke="#f5a623" stroke-width="6" stroke-linecap="round" />
+          <circle id="graphDot" r="11" fill="#f5a623" stroke="#ffffff" stroke-width="3" />
+        </g>
+      </svg>
+      <div id="mapPin" class="hidden"><div class="pinHead"></div><div class="pinStem"></div><div class="pinDot"></div></div>
+      <div id="mapPinRing" class="hidden"></div>
+      <div id="overlay">
+        <div id="vignette"></div>
+        <div id="partTag" class="hidden"></div>
+        <div id="hookText" class="hidden">NOT BUILT FOR YOU</div>
+        <div id="subText" class="hidden"></div>
+        <div id="ruleCards" class="hidden">
+          <div class="ruleCard" data-rule="0"><span class="n">RULE 1</span>THE CHECK</div>
+          <div class="ruleCard" data-rule="1"><span class="n">RULE 2</span>THE MAP</div>
+          <div class="ruleCard" data-rule="2"><span class="n">RULE 3</span>THE WORD</div>
+          <div class="ruleCard" data-rule="3"><span class="n">RULE 4</span>THE WIDENING</div>
+          <div class="ruleCard" data-rule="4"><span class="n">RULE 5</span>THE BILL</div>
+        </div>
+        <div id="bigNum" class="hidden"></div>
+        <div id="bigLabel" class="hidden"></div>
+        <div id="docCard" class="hidden"><h2 id="docTitle"></h2><div id="docBody"></div></div>
+        <div id="stampText" class="hidden"></div>
+        <div id="gaugeWrap" class="hidden">
+          <div class="gLabel" id="gaugeLabel"></div>
+          <div id="gaugeBar"><div id="gaugeFill"></div></div>
+          <div id="gaugeVal"></div>
+          <div id="gaugeNote"></div>
+        </div>
+        <div id="billList" class="hidden"><h2>THE BILL — ONE YEAR OF OWNING A CAR</h2><div id="billRows">
+          <div class="billRow"><span>Depreciation</span><span class="billAmt">$0</span></div>
+          <div class="billRow"><span>Insurance</span><span class="billAmt">$0</span></div>
+          <div class="billRow"><span>Finance</span><span class="billAmt">$0</span></div>
+          <div class="billRow"><span>Fuel &amp; maintenance</span><span class="billAmt">$0</span></div>
+          <div class="billRow total"><span>TOTAL — ONE YEAR</span><span class="billAmt">$0</span></div>
+        </div></div>
+        <div id="captionBar" class="hidden"></div>
+        <div id="endLine" class="hidden"></div>
+      </div>
+    </div>
+    <script>
+      // The Urban Grid — Video 1: "Why American Cities Are Built for Cars, Not People"
+      // Hyperframes, 16:9, 1920x1080, 30fps, 880s (2,974 words at ~203 wpm = 879s).
+      // Pure function of timeline time t via hf-seek. No rAF, no timers, no
+      // Math.random (seeded mulberry32 only). No network at render.
+      // Palette: dark navy #0b1220 + amber #f5a623 + concrete gray. No human
+      // characters: abstract scale figures only, standing still (no acted motion).
+      // No zoom: the camera DOLLIES / DRIFTS / PUSHES IN slowly inside every
+      // beat (v5 fix D4 — one continuous camera move per shot, pure function
+      // of absolute t so beats 1-3 share one unbroken push). Never frozen,
+      // never a zoom. Motion also comes from traffic, counters, diagrams
+      // building, and highlights moving.
+      // LOOK (v7 port, Stage 1, 10 Des 2026 — demo v7 look, DAYTIME adaptation):
+      // PCFSoft shadows, gradient day-sky dome + sun glow + haze, real street
+      // ground texture (dark asphalt + concrete sidewalks + lane dashes +
+      // thin dim crosswalks), per-aspect-ratio facade textures (recessed
+      // windows, mullion cross, per-row brightness, dark floors, curtain-wall
+      // variant), varied archetypes (slab / stepped / low-rise masonry with
+      // storefront + pitched roof / landmark spire), asphalt-noise roofs +
+      // parapets + rooftop elements, generated cubemap envMap for glass, cars
+      // that read as cars, streetlights + traffic light, matte amber pin +
+      // ground ring, de-UI (smaller cards/pills), lifted blacks + warm
+      // hemisphere + vignette. KEPT: verified numbers (3.3 TRILLION, 91.5%),
+      // the 14 v3 re-QC fixes, the 60s test structure (beats 1-4),
+      // 1920x1080 / 30fps. The diagonal exclusion now uses the TRUE Broadway
+      // distance |17x+12z|/hypot (the old |x+z|<5 cleared the wrong line and
+      // could leave a building ON Broadway near the ends — same root cause as
+      // the demo's Bos defect #1).
+      // V5 FIX PASS (10 Des 2026 — QA-REPORT-V4, 11 defects, zero-defect bar):
+      // D2 one direction per lane + equal speed per lane + 48u spacing in
+      // shared lanes (no head-on pass-through, ever); D1+D6 houses rebuilt
+      // as real houses (windowed walls, pitched roofs, chimneys, varied
+      // colours; lit state = emissive windows on, walls stay walls);
+      // D3+D5 dawn grade ramp t=45-51 (sun/sky/fog/exposure lerp, no hard
+      // cut) + distant textured skyline ring to the horizon + deeper sky
+      // gradient + clouds + morning sun disc; D4 continuous camera moves;
+      // D7 true-scale muted dark-coat figure (~1.05u, ~1.2x car height);
+      // D10 streetlight heads/halos/pools strong at dawn, fading to day, +
+      // headlight pools + poles along the 6-lane road; D9 textured concrete
+      // sidewalks both sides, crosswalks + stop lines, bus-stop + street
+      // signs, lit shop kiosks; D11 de-UI (see CSS); D8 pills reveal with
+      // their first word (clip-path + opacity track the word reveal).
+      const DURATION = 880;
+
+      function mulberry32(seed) {
+        return function () {
+          let t = (seed += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
+      function hexA(hex, a) {
+        const n = parseInt(hex.slice(1), 16);
+        return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+      }
+      // Dim a hex color by factor f (0..1) — per-floor brightness variation.
+      function dimHex(hex, f) {
+        const n = parseInt(hex.slice(1), 16);
+        const r = Math.round(((n >> 16) & 255) * f);
+        const g = Math.round(((n >> 8) & 255) * f);
+        const b = Math.round((n & 255) * f);
+        return "rgb(" + r + "," + g + "," + b + ")";
+      }
+      function smoothstep(x) { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); }
+      function lerp(a, b, k) { return a + (b - a) * k; }
+
+      // ---------- Skill-applied motion (BOS order 9 Dec 22:03 WIB) ----------
+      // Motion personality (motion-design): PREMIUM — signature easing power4.out,
+      // duration palette quick 0.35s / standard 0.5s / slow 0.8s (beat-progress units
+      // below). Entrances are position-first (slide) + opacity, never a plain fade
+      // (hyperframes-motion-reel: plain fadeIn/fadeOut is forbidden). All motion is
+      // seek-driven (pure function of lt) so hf-seek renders it deterministically.
+      gsap.registerPlugin(SplitText, DrawSVGPlugin, MotionPathPlugin);
+      const EASE = {
+        power4Out: gsap.parseEase('power4.out'),
+        power3Out: gsap.parseEase('power3.out'),
+        power2Out: gsap.parseEase('power2.out'),
+        expoOut: gsap.parseEase('expo.out'),
+        backOut12: gsap.parseEase('back.out(1.2)'),
+        backOut14: gsap.parseEase('back.out(1.4)'),
+        backOut17: gsap.parseEase('back.out(1.7)'),
+        backOut2: gsap.parseEase('back.out(2)'),
+        backOut22: gsap.parseEase('back.out(2.2)'),
+        power2InOut: gsap.parseEase('power2.inOut'),
+        power4In: gsap.parseEase('power4.in'),
+      };
+      // Staggered progress for item i: animates over `span` of beat progress, starting at `start + i*gap`.
+      function stagP(p, i, start, span, gap) { return clamp((p - start - i * gap) / span, 0, 1); }
+      // Entrance: slide up `dy` px + fade, driven by an eased 0..1 progress.
+      function enterY(el, e, dy) {
+        el.style.opacity = String(clamp(e, 0, 1));
+        el.style.transform = 'translateY(' + ((1 - clamp(e, 0, 1)) * dy).toFixed(1) + 'px)';
+      }
+      // Pop entrance (back.out overshoot): scale from `from` to 1, opacity ramps fast.
+      function popIn(el, e, from) {
+        const s = from + (1 - from) * e;
+        el.style.opacity = String(clamp(e * 1.6, 0, 1));
+        el.style.transform = 'scale(' + s.toFixed(3) + ')';
+      }
+      // Deal-in (shotcraft deck-deal-flyin): slide up `dy` + scale from `from` in one
+      // transform, driven by a back.out-eased 0..1 progress (can overshoot >1).
+      function dealIn(el, e, dy, from) {
+        const s = from + (1 - from) * e;
+        el.style.opacity = String(clamp(e * 3, 0, 1)); // fade opacity fast so cards never ghost over the city (B10)
+        el.style.transform = 'translateY(' + ((1 - clamp(e, 0, 1)) * dy).toFixed(1) + 'px) scale(' + s.toFixed(3) + ')';
+      }
+      // bigNum is centred with translateX(-50%) in CSS — preserve it while popping.
+      function bigNumSet(e, from) {
+        const s = from + (1 - from) * e;
+        const bn = el('bigNum');
+        bn.style.opacity = String(clamp(e * 1.6, 0, 1));
+        bn.style.transform = 'translateX(-50%) scale(' + s.toFixed(3) + ')';
+      }
+      // Stamp slam: fast ease-in approach (power4.in) then a back.out settle. q 0..1 over the slam window.
+      function stampIn(el, q) {
+        const e = EASE.backOut22(clamp(q, 0, 1));
+        const s = 1.45 - 0.45 * e;
+        el.style.opacity = String(clamp(q * 2.5, 0, 1));
+        el.style.transform = 'rotate(-6deg) scale(' + s.toFixed(3) + ')';
+      }
+      // SplitText word reveal: split once (real SplitText plugin), wrap each word in a
+      // mask, then slide each word up out of its mask with power4.out, staggered.
+      function splitWords(el) {
+        // Split el's current content into words (real SplitText plugin) and wrap
+        // each word in a mask for the slide-up reveal.
+        el._split = new SplitText(el, { type: 'words', wordsClass: 'wword' });
+        el.querySelectorAll('.wword').forEach((w) => {
+          const m = document.createElement('span');
+          m.className = 'wmask';
+          w.parentNode.insertBefore(m, w);
+          m.appendChild(w);
+        });
+        return el.querySelectorAll('.wword');
+      }
+      function ensureSplit(el, html) {
+        if (el._splitHtml !== html) {
+          if (el._split) { try { el._split.revert(); } catch (err) { /* already reverted */ } el._split = null; }
+          el.innerHTML = html;
+          el._splitHtml = html;
+          el._words = splitWords(el);
+        }
+        return el._words;
+      }
+      function wordReveal(words, p, start, span, gap) {
+        words.forEach((w, i) => {
+          const q = stagP(p, i, start, span, gap);
+          const e = EASE.power4Out(q);
+          w.style.transform = 'translateY(' + ((1 - e) * 110).toFixed(1) + '%)';
+          w.style.opacity = String(e);
+        });
+      }
+      // Count-up with expo-out deceleration (claude-graph: number lands with the tip).
+      function countUp(v, p, start, span) {
+        return v * EASE.expoOut(stagP(p, 0, start, span, 0));
+      }
+
+      // Beat map — boundaries from script word counts at 203 wpm (see TIMING.md).
+      const BEATS = [
+        { id: 1,  name: 'hook',        start: 0,   end: 2,   kind: 'hook' },
+        { id: 2,  name: 'promise',     start: 2,   end: 18,  kind: 'promise' },
+        { id: 3,  name: 'street-today',start: 18,  end: 50,  kind: 'streetToday' },
+        { id: 4,  name: 'morning',     start: 50,  end: 83,  kind: 'morning' },
+        { id: 5,  name: 'grid-1811',   start: 83,  end: 136, kind: 'grid1811' },
+        { id: 6,  name: 'check-1956',  start: 136, end: 170, kind: 'check1956' },
+        { id: 7,  name: 'standards',   start: 170, end: 203, kind: 'standards' },
+        { id: 8,  name: 'displacement',start: 203, end: 247, kind: 'displacement' },
+        { id: 9,  name: 'gas-preview', start: 247, end: 274, kind: 'gasPreview' },
+        { id: 10, name: 'rehook1',     start: 274, end: 283, kind: 'rehook1' },
+        { id: 11, name: 'zoning',      start: 283, end: 334, kind: 'zoning' },
+        { id: 12, name: 'parking-min', start: 334, end: 384, kind: 'parkingMin' },
+        { id: 13, name: 'parking-cost',start: 384, end: 418, kind: 'parkingCost' },
+        { id: 14, name: 'myth-check',  start: 418, end: 481, kind: 'mythCheck' },
+        { id: 15, name: 'jaywalk',     start: 481, end: 509, kind: 'jaywalk' },
+        { id: 16, name: 'motordom',    start: 509, end: 537, kind: 'motordom' },
+        { id: 17, name: 'ordinance',   start: 537, end: 590, kind: 'ordinance' },
+        { id: 18, name: 'rehook2',     start: 590, end: 603, kind: 'rehook2' },
+        { id: 19, name: 'induced',     start: 603, end: 712, kind: 'induced' },
+        { id: 20, name: 'bill',        start: 712, end: 763, kind: 'bill' },
+        { id: 21, name: 'gas-htf',     start: 763, end: 795, kind: 'gasHtf' },
+        { id: 22, name: 'netherlands', start: 795, end: 834, kind: 'netherlands' },
+        { id: 23, name: 'rochester',   start: 834, end: 865, kind: 'rochester' },
+        { id: 24, name: 'loopback',    start: 865, end: 880, kind: 'loopback' },
+      ];
+      function beatAt(t) {
+        for (let i = 0; i < BEATS.length; i++) {
+          if (t < BEATS[i].end || i === BEATS.length - 1) return BEATS[i];
+        }
+        return BEATS[0];
+      }
+
+      // ---------- THREE.js scene (shared city) ----------
+      const canvas = document.getElementById('scene');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(1);
+      renderer.setSize(1920, 1080, false);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      // Shadows ON (v7 Tier 1c): PCFSoft, one shadow-casting key light.
+      // Render cost goes up — accepted, not skipped for speed.
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xc7d3dc);
+      // Daytime haze — pushed farther (85-200, was 70-150) so the distant
+      // skyline ring (v5 fix D5) stays readable instead of washing out into
+      // the grey tabletop void.
+      scene.fog = new THREE.Fog(0xc7d3dc, 85, 200);
+      const camera = new THREE.PerspectiveCamera(45, 1920 / 1080, 0.1, 400);
+
+      // DAYTIME lighting: warm sun key (casts shadows) + cool sky fill +
+      // ambient + a WARM hemisphere that lifts/warms the shadows (grade).
+      // Named refs (was anonymous) so the dawn grade (v5 fix D3) can ramp
+      // them across the t=50 cut.
+      const sun = new THREE.DirectionalLight(0xffedd0, 1.8);
+      sun.position.set(-30, 45, 20);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.camera.left = -55; sun.shadow.camera.right = 55;
+      sun.shadow.camera.top = 55; sun.shadow.camera.bottom = -55;
+      sun.shadow.camera.near = 1; sun.shadow.camera.far = 160;
+      sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.6;
+      scene.add(sun);
+      const skyFill = new THREE.DirectionalLight(0xbcd6f5, 0.5);
+      skyFill.position.set(15, 8, -12);
+      scene.add(skyFill);
+      const ambLight = new THREE.AmbientLight(0xffffff, 0.3);
+      scene.add(ambLight);
+      const hemiLight = new THREE.HemisphereLight(0xbfd9f2, 0x8a7a5e, 0.5);
+      scene.add(hemiLight);
+
+      // Sky (v7 Tier 1b, DAYTIME): gradient dome + sun glow + horizon haze.
+      // A real day sky — clear blue zenith, warm pale horizon, sun glow —
+      // never a flat void, never washed-out pastel blue.
+      function makeSkyTexture() {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+        const x = c.getContext('2d');
+        const g = x.createLinearGradient(0, 0, 0, 256);
+        // Deeper blue zenith (v5 fix D5/D9 — was washed-out pale; the sky
+        // must read as SKY, not a grey-white wash) + a NARROW warm horizon
+        // band so the blue survives down to the horizon.
+        g.addColorStop(0.00, '#3f74b0');
+        g.addColorStop(0.30, '#6ea3d2');
+        g.addColorStop(0.45, '#a9c8e2');
+        g.addColorStop(0.50, '#e8ddc0');
+        g.addColorStop(0.55, '#b9c9d6');
+        g.addColorStop(0.70, '#c7d3dc');
+        g.addColorStop(1.00, '#b8c6d0');
+        x.fillStyle = g; x.fillRect(0, 0, 512, 256);
+        // Soft painted clouds in the band the street-level camera actually
+        // sees (canvas y 55-135 ~ just above the horizon): low alpha so
+        // they read as haze, not clip-art.
+        const cr = mulberry32(4242);
+        for (let i = 0; i < 9; i++) {
+          const cx = cr() * 512, cy = 55 + cr() * 80, cw = 34 + cr() * 60, ch = 7 + cr() * 9;
+          const cg = x.createRadialGradient(cx, cy, 1, cx, cy, cw / 2);
+          cg.addColorStop(0, 'rgba(255,255,255,' + (0.10 + cr() * 0.10).toFixed(2) + ')');
+          cg.addColorStop(1, 'rgba(255,255,255,0)');
+          x.save();
+          x.translate(cx, cy); x.scale(1, ch / cw); x.translate(-cx, -cy);
+          x.fillStyle = cg;
+          x.beginPath(); x.arc(cx, cy, cw / 2, 0, Math.PI * 2); x.fill();
+          x.restore();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        // SphereGeometry puts uv.v=1 at the TOP pole, and CanvasTexture
+        // flipY=true (default) maps the canvas TOP to v=1 — so the canvas
+        // reads as written: clear blue zenith, warm horizon, pale haze
+        // below the horizon. (A flipY=false "fix" was tried and REVERTED:
+        // it inverted the sky and bleached the zenith.)
+        return t;
+      }
+      const sky = new THREE.Mesh(
+        new THREE.SphereGeometry(160, 32, 16),
+        new THREE.MeshBasicMaterial({ map: makeSkyTexture(), side: THREE.BackSide, fog: false, depthWrite: false }),
+      );
+      sky.renderOrder = -1;
+      scene.add(sky);
+      // Radial halo texture (shared by sun glow, horizon haze, streetlight
+      // halos, light pools, headlight pools, crown halos).
+      function makeHaloTexture(color) {
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const x = c.getContext('2d');
+        const g = x.createRadialGradient(64, 64, 2, 64, 64, 64);
+        g.addColorStop(0, hexA(color, 1));
+        g.addColorStop(0.25, hexA(color, 0.55));
+        g.addColorStop(1, hexA(color, 0));
+        x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+        return new THREE.CanvasTexture(c);
+      }
+      // ROUND-2 FIX: the sun glow was a huge soft wash (90x34 at 0.55) that
+      // covered most of the western sky and bleached the zenith to
+      // washed-out pastel — the v3 defect. Now a tight glow around the sun.
+      const sunGlowMat = new THREE.SpriteMaterial({
+        map: makeHaloTexture('#ffedd0'), transparent: true, opacity: 0.30,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+      });
+      const sunGlow = new THREE.Sprite(sunGlowMat);
+      sunGlow.position.set(-70, 50, 30);
+      sunGlow.scale.set(55, 20, 1);
+      sunGlow.renderOrder = -1;
+      scene.add(sunGlow);
+      const hazeMat = new THREE.SpriteMaterial({
+        map: makeHaloTexture('#e8e2d2'), transparent: true, opacity: 0.14,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+      });
+      const hazeSpots = [[-70, 6, -75, 70, 14], [70, 5, -70, 70, 14], [-75, 5, 70, 70, 14], [75, 6, 75, 70, 14]];
+      for (let i = 0; i < hazeSpots.length; i++) {
+        const hg = hazeSpots[i];
+        const sp = new THREE.Sprite(hazeMat);
+        sp.position.set(hg[0], hg[1], hg[2]);
+        sp.scale.set(hg[3], hg[4], 1);
+        sp.renderOrder = -1;
+        scene.add(sp);
+      }
+      // Clouds (v5 fix D5/D9): soft white billboards high over the city so
+      // no shot ever has a featureless empty sky. Wide flat scales read as
+      // cloud banks from the street-level camera looking west.
+      const cloudMat = new THREE.SpriteMaterial({
+        map: makeHaloTexture('#ffffff'), transparent: true, opacity: 0.55,
+        depthWrite: false, fog: false,
+      });
+      const cloudSpots = [
+        [-95, 34, -40, 44, 11], [-70, 42, 55, 52, 13], [-115, 30, -8, 38, 9],
+        [-60, 46, -72, 48, 12], [-95, 36, 55, 30, 8], [60, 40, -85, 46, 11],
+      ];
+      for (let i = 0; i < cloudSpots.length; i++) {
+        const cs = cloudSpots[i];
+        const cl = new THREE.Sprite(cloudMat);
+        cl.position.set(cs[0], cs[1], cs[2]);
+        cl.scale.set(cs[3], cs[4], 1);
+        cl.renderOrder = -1;
+        scene.add(cl);
+      }
+      // Morning sun disc (v5 fix D3/D9): a real sun low in the western sky,
+      // in frame for the street-level camera looking west — bright and big
+      // at dawn, smaller by full morning (opacity/scale driven by the dawn
+      // grade in renderAt). Placed in the light's direction (south-west)
+      // so the disc and the shadows agree.
+      const morningSunMat = new THREE.SpriteMaterial({
+        map: makeHaloTexture('#fff3d0'), transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+      });
+      const morningSun = new THREE.Sprite(morningSunMat);
+      morningSun.position.set(-95, 26, 30);
+      morningSun.scale.set(24, 24, 1);
+      morningSun.renderOrder = -1;
+      scene.add(morningSun);
+
+      // Environment map for glass (v7 Tier 2h, DAYTIME): a small generated
+      // cubemap — bright day sky + warm horizon + a few bright specks.
+      // Glass finally has something to reflect instead of reading as flat paint.
+      function makeEnvMap() {
+        const faces = [];
+        for (let f = 0; f < 6; f++) {
+          const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+          const x = c.getContext('2d');
+          const g = x.createLinearGradient(0, 0, 0, 128);
+          if (f === 2) { // +y (up): day sky
+            g.addColorStop(0, '#7fb0d8'); g.addColorStop(1, '#a9c8e2');
+          } else if (f === 3) { // -y (down): dark ground
+            g.addColorStop(0, '#3a3f45'); g.addColorStop(1, '#3a3f45');
+          } else {
+            g.addColorStop(0, '#7fb0d8');
+            g.addColorStop(0.45, '#a9c8e2');
+            g.addColorStop(0.50, '#e8ddc0');
+            g.addColorStop(0.55, '#b9c9d6');
+            g.addColorStop(1, '#c7d3dc');
+          }
+          x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+          if (f !== 2 && f !== 3) {
+            const rr = mulberry32(100 + f);
+            for (let i = 0; i < 14; i++) {
+              x.fillStyle = 'rgba(255,240,200,' + (0.25 + rr() * 0.4) + ')';
+              x.fillRect(rr() * 128, 58 + rr() * 14, 2, 2);
+            }
+          }
+          faces.push(c);
+        }
+        const tex = new THREE.CubeTexture(faces);
+        tex.needsUpdate = true;
+        return tex;
+      }
+      const envMap = makeEnvMap();
+
+      /* ---------------- Facade textures (canvas, seeded) ---------------- */
+      // One diffuse canvas + one emissive canvas per (type x variant).
+      // Cells are SQUARE in the canvas (cols == rows), and the material
+      // repeats (width/4, height/4) so one tile is a square 4x4 world
+      // units — windows stay square in world units. Floor lines every 4th
+      // row + ~25% fully-dark floors give floor rhythm. The emissive
+      // base is #0a0f1a (lifted black, never pure #000 — Tier 4 grade).
+      // DAYTIME: fewer lit windows than the night demo (litP 0.28-0.38),
+      // lower emissive (0.45-0.55), unlit windows are dark day-glass
+      // (#2a3542) instead of near-black holes.
+      function makeFacadeTextures(type, seed) {
+        const S = 256;
+        const mapC = document.createElement('canvas'); mapC.width = S; mapC.height = S;
+        const emiC = document.createElement('canvas'); emiC.width = S; emiC.height = S;
+        const m = mapC.getContext('2d'), e = emiC.getContext('2d');
+        const r = mulberry32(seed);
+        const isGlass = type === 'glass';
+        const isCurtain = type === 'curtain';
+        // Finer grain — smaller windows so they read at realistic scale on
+        // the near towers (oversized glowing rectangles was a v6 defect).
+        const cols = isCurtain ? 18 : isGlass ? 16 : 14;
+        const rows = cols;
+        if (isCurtain) {
+          m.fillStyle = '#14273a'; m.fillRect(0, 0, S, S);
+          // strong vertical mullions (glass curtain wall)
+          m.fillStyle = 'rgba(255,255,255,0.10)';
+          for (let x = 0; x < S; x += 8) m.fillRect(x, 0, 1, S);
+          // faint horizontal spandrels
+          m.fillStyle = 'rgba(0,0,0,0.35)';
+          for (let y = 0; y < S; y += S / rows) m.fillRect(0, y, S, 2);
+        } else if (isGlass) {
+          m.fillStyle = '#1d2f42'; m.fillRect(0, 0, S, S);
+          // faint vertical mullions (glass curtain wall)
+          m.fillStyle = 'rgba(255,255,255,0.06)';
+          for (let x = 0; x < S; x += 16) m.fillRect(x, 0, 1, S);
+        } else {
+          m.fillStyle = '#4a3a2c'; m.fillRect(0, 0, S, S);
+          // subtle brick noise so the masonry is not a flat fill
+          for (let i = 0; i < 500; i++) {
+            m.fillStyle = 'rgba(' + (140 + (r() * 50 | 0)) + ',' + (105 + (r() * 35 | 0)) + ',' + (75 + (r() * 25 | 0)) + ',0.09)';
+            m.fillRect(r() * S, r() * S, 3, 2);
+          }
+        }
+        e.fillStyle = '#0a0f1a'; e.fillRect(0, 0, S, S);
+        const cw = S / cols, ch = S / rows;
+        // Smaller window units (more dark wall between them) so the
+        // near towers stop reading as oversized glowing rectangles.
+        const ww = cw * 0.42, wh = ch * 0.38;
+        const litP = isCurtain ? 0.38 : isGlass ? 0.32 : 0.28;
+        // dark floors: ~25% of rows are fully dark (floor rhythm)
+        const darkRow = [];
+        // per-floor brightness — some floors burn dimmer than others,
+        // so the facade is not one flat brightness.
+        const rowBright = [];
+        for (let row = 0; row < rows; row++) {
+          darkRow.push(r() < 0.25);
+          const pb = r();
+          rowBright.push(pb < 0.25 ? 0.6 : pb < 0.55 ? 0.8 : 1.0);
+        }
+        for (let row = 0; row < rows; row++) {
+          // floor line every 4th row boundary (dark spandrel band)
+          if (row > 0 && row % 4 === 0) {
+            m.fillStyle = 'rgba(0,0,0,0.45)';
+            m.fillRect(0, row * ch - 2, S, 3);
+          }
+          for (let col = 0; col < cols; col++) {
+            const x = col * cw + (cw - ww) / 2, y = row * ch + (ch - wh) / 2;
+            // recessed window reveal — a thick dark border (the reveal)
+            // + a 1px inner shadow on the top/left so the glass reads as
+            // set back into the wall, not painted on it.
+            m.fillStyle = '#05070a'; m.fillRect(x - 2, y - 2, ww + 4, wh + 4);
+            m.fillStyle = 'rgba(0,0,0,0.55)'; m.fillRect(x - 1, y - 1, ww + 2, 1);
+            m.fillStyle = 'rgba(0,0,0,0.55)'; m.fillRect(x - 1, y - 1, 1, wh + 2);
+            if (darkRow[row] || r() >= litP) {
+              m.fillStyle = '#2a3542'; m.fillRect(x, y, ww, wh);
+              continue;
+            }
+            // Varied palette, weighted by building type (real city):
+            // glass/curtain towers: mostly cool white + blue, some warm.
+            // masonry: mostly warm yellow, some cool white, rare blue.
+            const p = r();
+            let base;
+            if (isCurtain) base = p < 0.50 ? '#e8f0ff' : p < 0.85 ? '#7fb2ff' : '#ffd27a';
+            else if (isGlass) base = p < 0.40 ? '#e8f0ff' : p < 0.75 ? '#7fb2ff' : '#ffd27a';
+            else base = p < 0.65 ? '#ffb347' : p < 0.90 ? '#ffd27a' : p < 0.97 ? '#e8f0ff' : '#7fb2ff';
+            const color = dimHex(base, rowBright[row]);
+            m.fillStyle = color; m.fillRect(x, y, ww, wh);
+            // mullion cross — a dark vertical + horizontal bar splitting
+            // each lit window into 4 panes (reads as real window depth).
+            m.fillStyle = 'rgba(5,7,10,0.85)';
+            m.fillRect(x + ww / 2 - 0.75, y, 1.5, wh);
+            m.fillRect(x, y + wh / 2 - 0.75, ww, 1.5);
+            // tighter emissive halo so the light reads as glow, not a flat slab.
+            const cx = x + ww / 2, cy = y + wh / 2, R = ww * 0.9;
+            const g = e.createRadialGradient(cx, cy, 1, cx, cy, R);
+            g.addColorStop(0, hexA(base, 0.35));
+            g.addColorStop(1, hexA(base, 0));
+            e.fillStyle = g; e.fillRect(cx - R, cy - R, R * 2, R * 2);
+            e.fillStyle = color; e.fillRect(x, y, ww, wh);
+            // mullion cross in the emissive map too, so the lit window
+            // stays split into panes when it glows.
+            e.fillStyle = '#0a0f1a';
+            e.fillRect(x + ww / 2 - 0.75, y, 1.5, wh);
+            e.fillRect(x, y + wh / 2 - 0.75, ww, 1.5);
+          }
+        }
+        // curtain-wall fake reflection streaks (vertical, slightly diagonal)
+        if (isCurtain) {
+          for (let s = 0; s < 3; s++) {
+            const sx = 20 + r() * (S - 60);
+            const grad = m.createLinearGradient(sx, 0, sx + 26, 0);
+            grad.addColorStop(0, 'rgba(190,215,255,0)');
+            grad.addColorStop(0.5, 'rgba(190,215,255,0.16)');
+            grad.addColorStop(1, 'rgba(190,215,255,0)');
+            m.fillStyle = grad;
+            m.beginPath();
+            m.moveTo(sx, 0); m.lineTo(sx + 26, 0); m.lineTo(sx + 10, S); m.lineTo(sx - 16, S);
+            m.closePath(); m.fill();
+          }
+        }
+        return { mapC, emiC };
+      }
+
+      // Storefront band texture (low-rise ground floor): warm lit shop
+      // windows + a thin amber sign band. One shared material.
+      function makeStorefrontTexture() {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+        const x = c.getContext('2d');
+        const r = mulberry32(5150);
+        x.fillStyle = '#14100c'; x.fillRect(0, 0, 256, 64);
+        for (let i = 0; i < 4; i++) {
+          const wx = 8 + i * 58, ww = 44;
+          const col = r() < 0.7 ? '#ffb347' : '#ffd27a';
+          x.fillStyle = col; x.fillRect(wx, 14, ww, 36);
+          x.fillStyle = 'rgba(0,0,0,0.35)';
+          x.fillRect(wx + ww / 2 - 1, 14, 2, 36);
+        }
+        // door (dark, right end)
+        x.fillStyle = '#0a0f1a'; x.fillRect(232, 14, 18, 50);
+        // sign band (thin amber strip at the top)
+        x.fillStyle = 'rgba(245,166,35,0.85)'; x.fillRect(0, 4, 256, 5);
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      // Roof texture: grayscale asphalt noise; the material color tints it
+      // (dark / brown / green copper). One shared texture, three materials.
+      function makeRoofTexture() {
+        const S = 128;
+        const c = document.createElement('canvas'); c.width = S; c.height = S;
+        const x = c.getContext('2d');
+        const r = mulberry32(77);
+        x.fillStyle = '#7a7f85'; x.fillRect(0, 0, S, S);
+        for (let i = 0; i < 1200; i++) {
+          const v = 90 + (r() * 80 | 0);
+          x.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 6) + ',' + (0.25 + r() * 0.3) + ')';
+          x.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2);
+        }
+        for (let i = 0; i < 8; i++) {
+          x.strokeStyle = 'rgba(40,42,48,0.5)';
+          x.beginPath();
+          let px = r() * S, py = r() * S;
+          x.moveTo(px, py);
+          for (let j = 0; j < 3; j++) { px += (r() - 0.5) * 30; py += (r() - 0.5) * 30; x.lineTo(px, py); }
+          x.stroke();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      // Ground street texture (v7 Tier 1a, DAYTIME): dark asphalt + concrete
+      // sidewalk strips + lane dashes + thin dim crosswalks where Broadway
+      // crosses the grid streets, fading into the haze at the plane edges.
+      // The plane is 160x160, canvas 2048 -> 1 unit = 2048/160 px.
+      // Canvas top = world z=-80, canvas left = world x=-80.
+      // ROUND-1 FIX (look-port review): the day sidewalks were too light
+      // (#5f646a) and too wide (0.6) — the ground read as a bright
+      // graph-paper lattice, the same defect v6 round 1 fixed at night.
+      // Sidewalks are now barely lighter than the asphalt and narrower.
+      const XWALK_Z = [-32, -16, 0, 16, 32];
+      function makeGroundTexture() {
+        const S = 2048;
+        const c = document.createElement('canvas'); c.width = S; c.height = S;
+        const x = c.getContext('2d');
+        const r = mulberry32(20240);
+        const U = S / 160;
+        const X = function (wx) { return (wx + 80) * U; };
+        const Z = function (wz) { return (wz + 80) * U; };
+        // asphalt base (lifted black, never pure #000) — kept dark on
+        // purpose: sidewalks too wide / too light is what made the old
+        // ground read as a bright graph-paper grid.
+        x.fillStyle = '#1c2025'; x.fillRect(0, 0, S, S);
+        for (let i = 0; i < 6000; i++) {
+          const v = 26 + (r() * 22 | 0);
+          x.fillStyle = 'rgba(' + v + ',' + (v + 3) + ',' + (v + 9) + ',' + (0.2 + r() * 0.25) + ')';
+          x.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2);
+        }
+        // sidewalks: concrete strips flanking each street centerline —
+        // barely lighter than the asphalt (low contrast is what keeps the
+        // grid from reading as graph paper) and narrow (0.5).
+        x.fillStyle = '#33373d';
+        for (let i = -9; i <= 9; i++) {
+          const gx = X(i * 4);
+          x.fillRect(gx - 0.95 * U, Z(-48), 0.5 * U, 96 * U);
+          x.fillRect(gx + 0.45 * U, Z(-48), 0.5 * U, 96 * U);
+        }
+        for (let j = -12; j <= 12; j++) {
+          const gz = Z(j * 4);
+          x.fillRect(X(-36), gz - 0.95 * U, 72 * U, 0.5 * U);
+          x.fillRect(X(-36), gz + 0.45 * U, 72 * U, 0.5 * U);
+        }
+        // lane dashes along each street centerline (warm white, day)
+        x.fillStyle = 'rgba(235,230,220,0.35)';
+        for (let i = -9; i <= 9; i++) {
+          const gx = X(i * 4);
+          for (let z = -48; z < 48; z += 1.6) {
+            x.fillRect(gx - 0.045 * U, Z(z), 0.09 * U, 0.7 * U);
+          }
+        }
+        for (let j = -12; j <= 12; j++) {
+          const gz = Z(j * 4);
+          for (let xx = -36; xx < 36; xx += 1.6) {
+            x.fillRect(X(xx), gz - 0.045 * U, 0.7 * U, 0.09 * U);
+          }
+        }
+        // crosswalks where Broadway crosses the grid streets — thin, dim,
+        // proper zebra spacing (v7 fix 8): road markings, not white slabs.
+        // Broadway is the line 17x+12z=0, so at grid street z the crossing
+        // is at x = -12z/17.
+        x.fillStyle = 'rgba(235,235,235,0.25)';
+        for (let k = 0; k < XWALK_Z.length; k++) {
+          const gz = XWALK_Z[k];
+          const crossX = -12 * gz / 17;
+          const cx0 = crossX - 1.3;
+          for (let b = 0; b < 6; b++) {
+            x.fillRect(X(cx0 + b * 0.46), Z(gz - 0.75), 0.18 * U, 1.5 * U);
+          }
+        }
+        // edge fade: the ground dissolves into the haze beyond the city.
+        // Weaker + later than v4 (v5 fix D5): the old 0.9 fade turned the
+        // ground edge into a flat grey disc — the distant skyline ring now
+        // carries the horizon, the fade only softens it.
+        const g = x.createRadialGradient(S / 2, S / 2, S * 0.38, S / 2, S / 2, S * 0.49);
+        g.addColorStop(0, 'rgba(199,211,220,0)');
+        g.addColorStop(1, 'rgba(199,211,220,0.6)');
+        x.fillStyle = g; x.fillRect(0, 0, S, S);
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        t.anisotropy = 4;
+        return t;
+      }
+
+      // Broadway road texture: dark asphalt + concrete sidewalk edges +
+      // a dashed amber center line. One tile covers 12 world units.
+      function makeBroadwayTexture(len) {
+        const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
+        const x = c.getContext('2d');
+        const r = mulberry32(340);
+        x.fillStyle = '#1e2226'; x.fillRect(0, 0, 1024, 128);
+        for (let i = 0; i < 1500; i++) {
+          const v = 28 + (r() * 20 | 0);
+          x.fillStyle = 'rgba(' + v + ',' + (v + 3) + ',' + (v + 9) + ',' + (0.2 + r() * 0.25) + ')';
+          x.fillRect(r() * 1024, r() * 128, 1 + r() * 2, 1 + r() * 2);
+        }
+        // sidewalk edges (concrete strips, top/bottom)
+        x.fillStyle = '#3f444a';
+        x.fillRect(0, 0, 1024, 16);
+        x.fillRect(0, 112, 1024, 16);
+        // center dashed amber line
+        x.fillStyle = 'rgba(245,166,35,0.65)';
+        for (let px = 0; px < 1024; px += 96) {
+          x.fillRect(px, 61, 48, 6);
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+        t.repeat.set(len / 12, 1);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      // Facade materials, keyed by (type x variant x height band x width
+      // bucket). repeat = (width/4, height/4) so one tile is a square 4x4
+      // world units — windows stay square.
+      const facades = {
+        glassA: makeFacadeTextures('glass', 4242),
+        glassB: makeFacadeTextures('glass', 4243),
+        masonryA: makeFacadeTextures('masonry', 777),
+        masonryB: makeFacadeTextures('masonry', 778),
+        curtainA: makeFacadeTextures('curtain', 9090),
+        curtainB: makeFacadeTextures('curtain', 9091),
+      };
+      function bandH(h) { return h < 3 ? 2 : h < 7 ? 4.5 : 9; }
+      const facadeMats = {};
+      function facadeMat(type, variant, h, w) {
+        const b = bandH(h);
+        const wb = w < 3.0 ? 2.7 : 3.3;
+        const key = type + variant + '|' + b + '|' + wb;
+        if (!facadeMats[key]) {
+          const f = facades[type + variant];
+          const map = new THREE.CanvasTexture(f.mapC);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          map.repeat.set(wb / 4, Math.max(0.5, b / 4));
+          map.encoding = THREE.sRGBEncoding;
+          map.anisotropy = 4;
+          const emi = new THREE.CanvasTexture(f.emiC);
+          emi.wrapS = emi.wrapT = THREE.RepeatWrapping;
+          emi.repeat.copy(map.repeat);
+          emi.encoding = THREE.sRGBEncoding;
+          const isGlass = type === 'glass' || type === 'curtain';
+          // DAYTIME emissive: pulled back (night demo used 0.95/0.9/0.85) —
+          // day windows glow softly, they do not blaze.
+          const baseEmi = type === 'curtain' ? 0.55 : isGlass ? 0.5 : 0.45;
+          const mat = new THREE.MeshStandardMaterial({
+            map: map, emissiveMap: emi, emissive: 0xffffff,
+            emissiveIntensity: baseEmi,
+            roughness: type === 'curtain' ? 0.35 : isGlass ? 0.4 : 0.95,
+            metalness: type === 'curtain' ? 0.25 : isGlass ? 0.2 : 0.0,
+          });
+          // Stored so the dawn grade (v5 fix D3) can scale window glow up
+          // at dawn and back to day without losing the per-type base.
+          mat.userData.baseEmi = baseEmi;
+          if (isGlass) { mat.envMap = envMap; mat.envMapIntensity = type === 'curtain' ? 0.7 : 0.6; }
+          facadeMats[key] = mat;
+        }
+        return facadeMats[key];
+      }
+      // Roof materials: dark asphalt noise tinted dark / brown / green copper.
+      // ROUND-1 FIX: the day sun washed the v7 roof colors out (brown read
+      // as pale tan) — darkened so roofs stay dark under the 1.8 sun.
+      const roofTex = makeRoofTexture();
+      const roofMats = [0x1a1e24, 0x2a2118, 0x18241c].map(function (c) {
+        return new THREE.MeshStandardMaterial({ color: c, map: roofTex, roughness: 0.95, metalness: 0 });
+      });
+      const bottomMat = new THREE.MeshStandardMaterial({ color: 0x0a0f1a, roughness: 1, metalness: 0 });
+
+      // Ground plane: the real street texture (v7 Tier 1a). Receives shadows.
+      // The old flat #111827 plane + pale grid lines (graph paper) is gone.
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(160, 160),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, map: makeGroundTexture(), roughness: 0.95, metalness: 0 }),
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Diagonal avenue (Broadway): a real road, not a laser bar (v7 Tier 1d).
+      // The road strip is a 4-unit asphalt ribbon with its own texture; the
+      // amber center line is thin (0.25) and the glow is narrow and dim.
+      // The 3D drawRange line underneath is kept: beat 5 animates the draw-on.
+      const DIAG_LEN = Math.hypot(48, 68);
+      const DIAG_ANGLE = Math.atan2(68, 48);
+      const bwayGroup = new THREE.Group();
+      bwayGroup.position.set(-24, 0.05, 34);
+      bwayGroup.rotation.y = DIAG_ANGLE;
+      const bwayRoadMat = new THREE.MeshStandardMaterial({
+        map: makeBroadwayTexture(DIAG_LEN), roughness: 0.9, metalness: 0,
+        transparent: true, opacity: 1, depthWrite: false,
+      });
+      const bwayRoadGeo = new THREE.PlaneGeometry(DIAG_LEN, 4);
+      bwayRoadGeo.rotateX(-Math.PI / 2);
+      bwayRoadGeo.translate(DIAG_LEN / 2, 0, 0);
+      const bwayRoad = new THREE.Mesh(bwayRoadGeo, bwayRoadMat);
+      bwayRoad.position.y = -0.02;
+      bwayRoad.receiveShadow = true;
+      bwayRoad.renderOrder = 1;
+      bwayGroup.add(bwayRoad);
+      const bwayRibbonGeo = new THREE.PlaneGeometry(DIAG_LEN, 0.25);
+      bwayRibbonGeo.rotateX(-Math.PI / 2);
+      bwayRibbonGeo.translate(DIAG_LEN / 2, 0, 0);
+      const bwayRibbon = new THREE.Mesh(
+        bwayRibbonGeo,
+        new THREE.MeshBasicMaterial({ color: 0xf5a623, transparent: true, opacity: 0.6 }),
+      );
+      bwayRibbon.renderOrder = 2;
+      bwayGroup.add(bwayRibbon);
+      const bwayGlowGeo = new THREE.PlaneGeometry(DIAG_LEN, 0.8);
+      bwayGlowGeo.rotateX(-Math.PI / 2);
+      bwayGlowGeo.translate(DIAG_LEN / 2, 0, 0);
+      const bwayGlowMat = new THREE.MeshBasicMaterial({
+        color: 0xf5a623, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const bwayGlow = new THREE.Mesh(bwayGlowGeo, bwayGlowMat);
+      bwayGlow.visible = false;
+      bwayGlow.renderOrder = 3;
+      bwayGroup.add(bwayGlow);
+      scene.add(bwayGroup);
+
+      // Diagonal avenue (Broadway): amber line cutting the grid. Built with 48
+      // segments so its draw-on can be animated (3D equivalent of DrawSVG —
+      // geometry.setDrawRange), driven by eased beat progress in renderAt.
+      const diagMat = new THREE.LineBasicMaterial({ color: 0xf5a623, transparent: true, opacity: 0.95 });
+      const diagPts = [];
+      for (let s = 0; s <= 48; s++) {
+        diagPts.push(new THREE.Vector3(lerp(-24, 24, s / 48), 0.03, lerp(34, -34, s / 48)));
+      }
+      const diagLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(diagPts), diagMat);
+      diagLine.geometry.setDrawRange(0, 0);
+      scene.add(diagLine);
+
+      // Streetlights + traffic light (v7 Tier 3j): real poles along Broadway.
+      // DAYTIME: heads carry a faint warm glow (they are street furniture by
+      // day, not light sources) and the pools are barely there. Poles whose
+      // base would land in the middle of the 6-lane road (z 2..14) are
+      // skipped — a pole must never stand in traffic.
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.5, metalness: 0.7 });
+      const headMat = new THREE.MeshStandardMaterial({ color: 0x201a10, emissive: 0xffb347, emissiveIntensity: 0.8 });
+      const haloTex = makeHaloTexture('#ffb347');
+      // Halo/pool base values are the DAY values; the dawn grade (v5 fix
+      // D10) scales them up while it is still dawn (t<47) and back to these
+      // by full morning (t>=53). At v4 these day values ran all day, so the
+      // poles read as bare dark sticks whenever the light was low.
+      const haloMat = new THREE.SpriteMaterial({
+        map: haloTex, transparent: true, opacity: 0.15,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const streetPoolMat = new THREE.MeshBasicMaterial({
+        map: haloTex, transparent: true, opacity: 0.06,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      // Fake bloom (v7 fix 4, DAYTIME): a soft cool halo at the crown of
+      // tall glass towers, so the skyline glows instead of ending in hard
+      // edges. Subtle by day (0.08, was 0.14 at night).
+      const crownHaloMat = new THREE.SpriteMaterial({
+        map: makeHaloTexture('#bfd4ff'), transparent: true, opacity: 0.08,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const streetlightGroup = new THREE.Group();
+      scene.add(streetlightGroup);
+      const PERP = { x: 0.819, z: 0.578 }; // perpendicular to Broadway
+      const poleGeo = new THREE.CylinderGeometry(0.05, 0.07, 2.4, 8);
+      const armGeo = new THREE.BoxGeometry(1.6, 0.08, 0.08);
+      const headGeo = new THREE.BoxGeometry(0.24, 0.12, 0.16);
+      const poolGeo = new THREE.PlaneGeometry(3.4, 3.4);
+      for (let i = 0; i < 14; i++) {
+        const f = i / 13;
+        const bx = -24 + 48 * f, bz = 34 - 68 * f;
+        const px = bx + PERP.x * 1.6, pz = bz + PERP.z * 1.6;
+        if (pz >= 2 && pz <= 14) continue; // never stand a pole in the 6-lane road
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(px, 1.2, pz); pole.castShadow = true;
+        streetlightGroup.add(pole);
+        const arm = new THREE.Mesh(armGeo, poleMat);
+        arm.position.set(px - PERP.x * 0.8, 2.4, pz - PERP.z * 0.8);
+        arm.rotation.y = -0.615;
+        streetlightGroup.add(arm);
+        const head = new THREE.Mesh(headGeo, headMat);
+        head.position.set(px - PERP.x * 1.6, 2.38, pz - PERP.z * 1.6);
+        streetlightGroup.add(head);
+        const halo = new THREE.Sprite(haloMat);
+        halo.position.set(px - PERP.x * 1.6, 2.35, pz - PERP.z * 1.6);
+        halo.scale.set(2.4, 2.4, 1);
+        streetlightGroup.add(halo);
+        const pool = new THREE.Mesh(poolGeo, streetPoolMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(px - PERP.x * 1.6, 0.06, pz - PERP.z * 1.6);
+        streetlightGroup.add(pool);
+      }
+      // Poles along the 6-lane road itself (v5 fix D10/D9): the v4 road had
+      // NO streetlights of its own, so the main street was unlit at dawn
+      // and bare in beat 4. South-side poles stand on the sidewalk
+      // (z=15.6), arms reach north over the road; north-side poles stand on
+      // the far sidewalk (z=0.75), arms reach south. Same shared head/halo/
+      // pool materials, so the dawn grade drives them too.
+      const roadArmGeo = new THREE.BoxGeometry(1.6, 0.08, 0.08);
+      function addRoadPole(px, pz, armDir) { // armDir: -1 arm reaches north (-z), +1 south (+z)
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(px, 1.4, pz); pole.castShadow = true;
+        streetlightGroup.add(pole);
+        const arm = new THREE.Mesh(roadArmGeo, poleMat);
+        arm.position.set(px, 2.4, pz + armDir * 0.8);
+        arm.rotation.y = Math.PI / 2;
+        streetlightGroup.add(arm);
+        const head = new THREE.Mesh(headGeo, headMat);
+        head.position.set(px, 2.38, pz + armDir * 1.6);
+        streetlightGroup.add(head);
+        const halo = new THREE.Sprite(haloMat);
+        halo.position.set(px, 2.35, pz + armDir * 1.6);
+        halo.scale.set(2.4, 2.4, 1);
+        streetlightGroup.add(halo);
+        const pool = new THREE.Mesh(poolGeo, streetPoolMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(px, 0.06, pz + armDir * 1.6);
+        streetlightGroup.add(pool);
+      }
+      [-30, -10, 10, 30].forEach(function (px) { addRoadPole(px, 15.6, -1); });
+      [-20, 20].forEach(function (px) { addRoadPole(px, 0.75, 1); });
+      // Traffic light at the Broadway x 6-lane road crossing (north-west corner).
+      const tlBoxMat = new THREE.MeshStandardMaterial({ color: 0x11141a, roughness: 0.6, metalness: 0.4 });
+      const tlGreenMat = new THREE.MeshStandardMaterial({ color: 0x061208, emissive: 0x22c55e, emissiveIntensity: 1.5 });
+      const tlRedMat = new THREE.MeshStandardMaterial({ color: 0x120606, emissive: 0xef4444, emissiveIntensity: 1.5 });
+      const tlDimMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.8, metalness: 0 });
+      const tlDotGeo = new THREE.SphereGeometry(0.06, 8, 8);
+      (function buildTrafficLight() {
+        const tx = -12.5, tz = 15.4;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.0, 8), poleMat);
+        pole.position.set(tx, 1.0, tz); pole.castShadow = true;
+        streetlightGroup.add(pole);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.55, 0.28), tlBoxMat);
+        box.position.set(tx, 2.1, tz);
+        streetlightGroup.add(box);
+        const dotTop = new THREE.Mesh(tlDotGeo, tlRedMat);
+        dotTop.position.set(tx, 2.25, tz + 0.15);
+        streetlightGroup.add(dotTop);
+        const dotBot = new THREE.Mesh(tlDotGeo, tlDimMat);
+        dotBot.position.set(tx, 2.0, tz + 0.15);
+        streetlightGroup.add(dotBot);
+      })();
+
+      // Buildings: seeded, varied, real-city forms (v7 Tier 2f/2g).
+      // The 6-lane road (z 2..14) and the diagonal avenue are kept clear —
+      // buildings never sit on the road, so cars can never clip through a
+      // wall (QC A1/A2). The grid is extended to the frame edges plus a
+      // lower second ring so the city reads as dense, not a village (QC A3).
+      // The residential district (x -14..18, z -30..-14) is kept clear for
+      // the houses that light up in beat 3 (QC B14). The cell directly south
+      // of the scale figure (-6, 18) is kept clear so the figure has a
+      // sightline from the aerial camera (QC B11). The landmark spire cell
+      // (-18,-18) is left out of the loop and built below.
+      // Archetypes: flat slab towers (curtain wall, no setbacks), low-rise
+      // masonry blocks (pitched roof + storefront band), classic stepped
+      // towers with setbacks + cornice ledges. Glass towers (42%): tall,
+      // cool lights. Masonry (58%): warm lights. A few skyline spikes.
+      // Types (Bos realism rule, 22:33 + 22:34 WIB): glass towers
+      // (reflective, cool-white/blue lights), masonry old buildings
+      // (warm-yellow sodium lights), standard mid-rise (mixed lights).
+      // Rooftop boxes/vents/water towers/antennas/neon add micro-detail
+      // (Hasya technique). Roofs get a real material: dark asphalt noise +
+      // parapet rim + at least one rooftop element per building.
+      const rand = mulberry32(1811);
+      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.5, metalness: 0.7 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.9, metalness: 0 });
+      const neonMats = [0x22d3ee, 0x3b82f6, 0x818cf8].map(function (c) {
+        return new THREE.MeshStandardMaterial({ color: 0x0b1220, emissive: c, emissiveIntensity: 2.2, roughness: 0.4, metalness: 0 });
+      });
+      const acGeo = new THREE.BoxGeometry(0.55, 0.3, 0.55);
+      const ventGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.45, 12);
+      const tankGeo = new THREE.CylinderGeometry(0.5, 0.5, 1.1, 12);
+      const tankTopGeo = new THREE.ConeGeometry(0.55, 0.45, 12);
+      const antGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8);
+      const neonGeo = new THREE.BoxGeometry(1.8, 0.18, 0.18);
+      const storefrontTex = makeStorefrontTexture();
+      const storefrontMat = new THREE.MeshStandardMaterial({
+        map: storefrontTex, emissiveMap: storefrontTex, emissive: 0xffffff,
+        emissiveIntensity: 0.5, roughness: 0.7, metalness: 0,
+      });
+      const buildings = new THREE.Group();
+      function addBuilding(cx, cz, isRing, isFar) {
+        // Broadway is the line 17x+12z=0 (from (-24,34) to (24,-34)).
+        // Exclude buildings whose center is within 4.5 of it, so the
+        // avenue, the street lights, and the vehicles stay clear.
+        // (The old |cx+cz|<5 test cleared the WRONG line and could leave
+        // a building ON Broadway near the ends — same root cause as the
+        // demo's Bos defect #1.)
+        if (Math.abs(17 * cx + 12 * cz) / Math.hypot(17, 12) < 4.5) return;
+        if (cz >= 2 && cz <= 14) return; // keep the 6-lane road (z 2..14) clear
+        if (cx >= -14 && cx <= 18 && cz >= -30 && cz <= -14) return; // residential district (houses)
+        if (cx === -6 && cz === 18) return; // sightline to the scale figure (B11)
+        if (cx === -18 && cz === -18) return; // landmark spire cell
+        if (rand() < (isFar ? 0.55 : isRing ? 0.4 : 0.08)) return; // few empty lots — dense, not a village
+        const isGlass = rand() < 0.42;
+        const variant = rand() < 0.5 ? 'A' : 'B';
+        const roofMatB = roofMats[Math.floor(rand() * roofMats.length)];
+        // Archetype (v7 Tier 2f)
+        let arch, texType, h, w, d;
+        if (isGlass) {
+          if (rand() < 0.35) { arch = 'slab'; texType = 'curtain'; h = 6 + rand() * 6; w = 2.2 + rand() * 0.6; d = 2.2 + rand() * 0.6; }
+          else { arch = 'stepped'; texType = 'glass'; h = 5 + rand() * 5; w = 2.4 + rand() * 0.6; d = 2.4 + rand() * 0.6; }
+        } else {
+          if (rand() < 0.25) { arch = 'lowrise'; texType = 'masonry'; h = 2 + rand() * 2; w = 3.2 + rand() * 0.8; d = 3.2 + rand() * 0.8; }
+          else { arch = 'stepped'; texType = 'masonry'; h = 2 + rand() * 5; w = 2.6 + rand() * 1.0; d = 2.6 + rand() * 1.0; }
+        }
+        if (arch !== 'lowrise' && rand() < 0.06) h = 10 + rand() * 4; // a few skyline spikes
+        if (isRing) h = Math.min(h, 4); // second ring stays lower
+        // Distant skyline ring (v5 fix D5): TALLER, not lower — these are the
+        // towers on the horizon that stop the city reading as an island in a
+        // grey void. Same facade system as the main towers (never flat).
+        if (isFar) h = 4 + rand() * 10;
+        const nSeg = arch === 'stepped' ? (h < 3 ? 1 : h < 8 ? 2 : 3) : 1;
+        const fracs = nSeg === 1 ? [1] : nSeg === 2 ? [0.6, 0.4] : [0.55, 0.3, 0.15];
+        // Stepped segments with setbacks + a cornice ledge slab at every
+        // setback joint (v7 fix 2): the steps read as real massing with a
+        // shadow line, not one smooth flat box.
+        let y0 = 0, fw = w, fd = d;
+        for (let s = 0; s < nSeg; s++) {
+          const sh = h * fracs[s];
+          const mat = facadeMat(texType, variant, sh, fw);
+          const b = new THREE.Mesh(boxGeo, [mat, mat, roofMatB, bottomMat, mat, mat]);
+          b.scale.set(fw, sh, fd);
+          b.position.set(cx, y0 + sh / 2, cz);
+          b.castShadow = true; b.receiveShadow = true;
+          buildings.add(b);
+          if (s < nSeg - 1) {
+            const cor = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.22, 0.16, fd + 0.22), roofMatB);
+            cor.position.set(cx, y0 + sh, cz);
+            cor.castShadow = true; cor.receiveShadow = true;
+            buildings.add(cor);
+          }
+          y0 += sh;
+          fw *= 0.62; fd *= 0.62; // stronger setback — the steps must READ
+        }
+        // Roof cap = parapet rim + asphalt roof surface (v7 Tier 2g).
+        const topW = w * Math.pow(0.62, nSeg - 1);
+        const topD = d * Math.pow(0.62, nSeg - 1);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(topW + 0.18, 0.14, topD + 0.18), roofMatB);
+        cap.position.set(cx, h + 0.07, cz);
+        cap.castShadow = true; cap.receiveShadow = true;
+        buildings.add(cap);
+        // At least one rooftop element per building (v7 Tier 2g).
+        function roofDetail(geo, mat, dh, dx, dz) {
+          const dm = new THREE.Mesh(geo, mat);
+          dm.position.set(cx + dx, h + 0.14 + dh / 2, cz + dz);
+          dm.castShadow = true;
+          buildings.add(dm);
+        }
+        const isVent = rand() < 0.4;
+        roofDetail(isVent ? ventGeo : acGeo, metalMat, isVent ? 0.45 : 0.3,
+          (rand() - 0.5) * Math.max(topW - 0.9, 0.2), (rand() - 0.5) * Math.max(topD - 0.9, 0.2));
+        if (Math.hypot(cx, cz) < 16) {
+          const nDet = 1 + Math.floor(rand() * 2);
+          for (let k = 0; k < nDet; k++) {
+            const isVent2 = rand() < 0.4;
+            roofDetail(isVent2 ? ventGeo : acGeo, metalMat, isVent2 ? 0.45 : 0.3,
+              (rand() - 0.5) * Math.max(topW - 0.9, 0.2), (rand() - 0.5) * Math.max(topD - 0.9, 0.2));
+          }
+          if (!isGlass && rand() < 0.14) {
+            const tx = (rand() - 0.5) * Math.max(topW - 1.4, 0.2);
+            const tz = (rand() - 0.5) * Math.max(topD - 1.4, 0.2);
+            const tank = new THREE.Mesh(tankGeo, woodMat);
+            tank.position.set(cx + tx, h + 0.14 + 0.55, cz + tz);
+            tank.castShadow = true;
+            buildings.add(tank);
+            const top = new THREE.Mesh(tankTopGeo, woodMat);
+            top.position.set(cx + tx, h + 0.14 + 1.1 + 0.225, cz + tz);
+            top.castShadow = true;
+            buildings.add(top);
+          }
+          if (h >= 12) {
+            const ant = new THREE.Mesh(antGeo, metalMat);
+            ant.position.set(cx, h + 0.14 + 1.1, cz);
+            ant.castShadow = true;
+            buildings.add(ant);
+          }
+          if (isGlass && h >= 8 && rand() < 0.5) {
+            const neon = new THREE.Mesh(neonGeo, neonMats[Math.floor(rand() * neonMats.length)]);
+            neon.position.set(cx, h + 0.14 + 0.09, cz + topD / 2 - 0.25);
+            buildings.add(neon);
+          }
+        }
+        // Low-rise: pitched roof + storefront band (visible macro zone).
+        if (arch === 'lowrise' && Math.hypot(cx, cz) < 20) {
+          const pitch = 0.61;
+          const slabL = new THREE.Mesh(new THREE.BoxGeometry(w / 2 + 0.2, 0.12, d + 0.1), roofMatB);
+          slabL.position.set(cx - w / 4, h + 0.28, cz);
+          slabL.rotation.z = pitch;
+          slabL.castShadow = true;
+          buildings.add(slabL);
+          const slabR = new THREE.Mesh(new THREE.BoxGeometry(w / 2 + 0.2, 0.12, d + 0.1), roofMatB);
+          slabR.position.set(cx + w / 4, h + 0.28, cz);
+          slabR.rotation.z = -pitch;
+          slabR.castShadow = true;
+          buildings.add(slabR);
+          // multi-material — storefront texture only on the SIDES.
+          // The top face is dark roof, not a stretched bright texture.
+          const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.9, d + 0.14), [storefrontMat, storefrontMat, roofMatB, bottomMat, storefrontMat, storefrontMat]);
+          band.position.set(cx, 0.45, cz);
+          band.receiveShadow = true;
+          buildings.add(band);
+        }
+        // Fake bloom (v7 fix 4): a soft cool halo at the crown of tall
+        // glass towers, so the skyline glows instead of ending in hard edges.
+        if (isGlass && h >= 10) {
+          const ch2 = new THREE.Sprite(crownHaloMat);
+          ch2.position.set(cx, h + 0.4, cz);
+          ch2.scale.set(4.5, 4.5, 1);
+          buildings.add(ch2);
+        }
+      }
+      for (let ix = -6; ix <= 6; ix++) {
+        for (let iz = -10; iz <= 10; iz++) {
+          addBuilding(ix * 4 + 2, iz * 4 + 2, false, false);
+        }
+      }
+      for (let ix = -9; ix <= 9; ix++) {
+        for (let iz = -12; iz <= 12; iz++) {
+          if (Math.abs(ix) <= 6 && Math.abs(iz) <= 10) continue; // main grid already covered
+          addBuilding(ix * 4 + 2, iz * 4 + 2, true, false);
+        }
+      }
+      // Distant skyline ring (v5 fix D5): textured towers out to the ground
+      // plane edge so the high-angle view ends in a city on the horizon,
+      // not a grey tabletop. Sparser grid (every 8 units) so the mesh count
+      // stays sane; same exclusions (Broadway, 6-lane road) apply inside
+      // addBuilding, so nothing lands on a road.
+      for (let ix = -18; ix <= 18; ix += 2) {
+        for (let iz = -18; iz <= 18; iz += 2) {
+          const fx = ix * 4 + 2, fz = iz * 4 + 2;
+          if (Math.abs(fx) <= 38 && Math.abs(fz) <= 50) continue; // main + second ring already covered
+          if (Math.abs(fx) > 76 || Math.abs(fz) > 76) continue; // inside the ground plane
+          addBuilding(fx, fz, false, true);
+        }
+      }
+      scene.add(buildings);
+
+      // Landmark spire (Empire-State-like) at (-18,-18) — skyline anchor.
+      // Stepped masonry tower + a thin spire + a red beacon on top.
+      (function buildSpire() {
+        const sx = -18, sz = -18;
+        const sRoof = roofMats[1];
+        const m1 = facadeMat('masonry', 'A', 9, 3.2);
+        const m2 = facadeMat('masonry', 'B', 5, 2.3);
+        const s1 = new THREE.Mesh(boxGeo, [m1, m1, sRoof, bottomMat, m1, m1]);
+        s1.scale.set(3.2, 9, 3.2); s1.position.set(sx, 4.5, sz);
+        s1.castShadow = true; s1.receiveShadow = true;
+        scene.add(s1);
+        const s2 = new THREE.Mesh(boxGeo, [m2, m2, sRoof, bottomMat, m2, m2]);
+        s2.scale.set(2.3, 5, 2.3); s2.position.set(sx, 11.5, sz);
+        s2.castShadow = true; s2.receiveShadow = true;
+        scene.add(s2);
+        const spireCap = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.14, 2.48), sRoof);
+        spireCap.position.set(sx, 14.07, sz); spireCap.castShadow = true;
+        scene.add(spireCap);
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 4.5, 10), metalMat);
+        spire.position.set(sx, 16.39, sz); spire.castShadow = true;
+        scene.add(spire);
+        const beacon = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 12, 10),
+          new THREE.MeshStandardMaterial({ color: 0x1a0505, emissive: 0xff2a1a, emissiveIntensity: 2.5 }),
+        );
+        beacon.position.set(sx, 18.82, sz);
+        scene.add(beacon);
+      })();
+
+      // ---------- Hook street: 6 lanes + narrow sidewalk + one abstract figure ----------
+      // The road runs along X at z = 8, six lanes of 2 units each (12 wide, z 2..14).
+      // Sidewalk texture (v5 fix D9): real concrete — mid-grey base with
+      // noise, darker expansion joints every 2 units and faint stains — so
+      // the sidewalk reads as concrete, never as a flat white ribbon. One
+      // tile = 4 world units along the walk.
+      function makeSidewalkTexture() {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+        const x = c.getContext('2d');
+        const r = mulberry32(1515);
+        x.fillStyle = '#3a3e44'; x.fillRect(0, 0, 256, 64);
+        for (let i = 0; i < 900; i++) {
+          const v = 48 + (r() * 26 | 0);
+          x.fillStyle = 'rgba(' + v + ',' + (v + 2) + ',' + (v + 6) + ',' + (0.2 + r() * 0.3) + ')';
+          x.fillRect(r() * 256, r() * 64, 1 + r() * 2, 1 + r() * 2);
+        }
+        // expansion joints (dark vertical seams every 2 units = 128px)
+        x.fillStyle = 'rgba(12,14,17,0.85)';
+        x.fillRect(0, 0, 3, 64);
+        x.fillRect(128, 0, 3, 64);
+        // faint stains / wear
+        for (let i = 0; i < 10; i++) {
+          const sx = r() * 256, sy = r() * 64, sr = 6 + r() * 14;
+          const sg = x.createRadialGradient(sx, sy, 1, sx, sy, sr);
+          sg.addColorStop(0, 'rgba(20,22,26,0.25)');
+          sg.addColorStop(1, 'rgba(20,22,26,0)');
+          x.fillStyle = sg;
+          x.beginPath(); x.arc(sx, sy, sr, 0, Math.PI * 2); x.fill();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(24, 1);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+      const walkTopMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: makeSidewalkTexture(), roughness: 0.95, metalness: 0 });
+      const curbMat = new THREE.MeshStandardMaterial({ color: 0x26292d, roughness: 0.95, metalness: 0 });
+      const walkMats = [curbMat, curbMat, walkTopMat, curbMat, curbMat, curbMat];
+      const street = new THREE.Group();
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x0d1526, roughness: 0.9, metalness: 0 });
+      // Asphalt-noise road top (tiled), dark sides.
+      const roadTopTex = new THREE.CanvasTexture(roofTex.image);
+      roadTopTex.wrapS = roadTopTex.wrapT = THREE.RepeatWrapping;
+      roadTopTex.repeat.set(24, 3);
+      roadTopTex.encoding = THREE.sRGBEncoding;
+      const roadTopMat = new THREE.MeshStandardMaterial({ color: 0x23272c, map: roadTopTex, roughness: 0.9, metalness: 0 });
+      const road = new THREE.Mesh(
+        new THREE.BoxGeometry(96, 0.12, 12),
+        [roadMat, roadMat, roadTopMat, roadMat, roadMat, roadMat],
+      );
+      road.position.set(0, 0.06, 8);
+      road.receiveShadow = true;
+      street.add(road);
+      // Lane markings: 5 dashed white lines (dashes = small boxes).
+      const laneMat = new THREE.MeshBasicMaterial({ color: 0xe5e7eb });
+      for (let l = 0; l < 5; l++) {
+        const z = 4 + l * 2;
+        for (let x = -46; x <= 46; x += 4) {
+          const dash = new THREE.Mesh(new THREE.BoxGeometry(2, 0.02, 0.18), laneMat);
+          dash.position.set(x, 0.14, z);
+          street.add(dash);
+        }
+      }
+      // Crosswalks + stop lines (v5 fix D9): the bottom 30% of beat 4 was
+      // empty asphalt with only lane dashes. A zebra crossing at x=-6 (one
+      // stripe per lane, right where the figure waits) + a second one far
+      // west at x=-30 for depth, each bracketed by a solid stop line.
+      // Paint on the road top (y=0.14) — cars drive over paint, not through it.
+      function addCrosswalk(cx) {
+        for (let l = 0; l < 6; l++) {
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.02, 1.6), laneMat);
+          stripe.position.set(cx, 0.14, 3 + l * 2);
+          street.add(stripe);
+        }
+        [-1.9, 1.9].forEach(function (dx) {
+          const stop = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.02, 12), laneMat);
+          stop.position.set(cx + dx, 0.14, 8);
+          street.add(stop);
+        });
+      }
+      addCrosswalk(-6);
+      addCrosswalk(-30);
+      // Narrow sidewalk: a 1.5-unit strip along the road's near edge.
+      // Textured concrete now (v5 fix D9): the old flat #40444a top face
+      // blew out to near-white under the 1.8 sun. The top face carries the
+      // concrete texture, the sides are the darker curb.
+      const walk = new THREE.Mesh(
+        new THREE.BoxGeometry(96, 0.2, 1.5),
+        walkMats,
+      );
+      walk.position.set(0, 0.1, 15.2);
+      walk.receiveShadow = true;
+      street.add(walk);
+      // Far sidewalk (v5 fix D9): the road's north edge had no sidewalk at
+      // all in beat 4. Same concrete + curb, frames the road on both sides.
+      const walkFar = new THREE.Mesh(
+        new THREE.BoxGeometry(96, 0.2, 1.5),
+        walkMats,
+      );
+      walkFar.position.set(0, 0.1, 0.75);
+      walkFar.receiveShadow = true;
+      street.add(walkFar);
+      // Abstract scale figure (v5 fix D7): the old one was a 2.2-unit bright
+      // yellow pawn — twice a person's height next to a car, and the
+      // loudest colour in the frame. This is a proper abstract person at
+      // TRUE scale: 1.06 units tall (car height 0.85u ≈ 1.45 m, so 1u ≈ 1.7 m
+      // and a 1.75 m person ≈ 1.03u), dark slate coat, muted warm head,
+      // legs + torso + head, no face, no hands, no acted motion — a scale
+      // reference only, per Bible §6.3.
+      const figCoatMat = new THREE.MeshStandardMaterial({ color: 0x2e3440, roughness: 0.85, metalness: 0 });
+      const figLegMat = new THREE.MeshStandardMaterial({ color: 0x23282e, roughness: 0.9, metalness: 0 });
+      const figHeadMat = new THREE.MeshStandardMaterial({ color: 0x8f7f6d, roughness: 0.8, metalness: 0 });
+      const figure = new THREE.Group();
+      [-0.07, 0.07].forEach(function (lx) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.34, 8), figLegMat);
+        leg.position.set(lx, 0.17, 0);
+        leg.castShadow = true;
+        figure.add(leg);
+      });
+      const figBody = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.5, 12), figCoatMat);
+      figBody.position.y = 0.59;
+      figBody.castShadow = true;
+      figure.add(figBody);
+      const figHead = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), figHeadMat);
+      figHead.position.y = 0.95;
+      figHead.castShadow = true;
+      figure.add(figHead);
+      figure.position.set(-6, 0.2, 15.2);
+      street.add(figure);
+      scene.add(street);
+
+      // ---------- Street signs + lit shop kiosks (v5 fix D9) ----------
+      // Beat 4's narration literally describes a bus stop ("a sign on a
+      // pole. No bench. No shade.") — so the street gets exactly that, plus
+      // a Broadway street sign and two lit newsstand kiosks on the south
+      // sidewalk, so the ground floors are not dark slabs. All positions
+      // are on the sidewalk (z 15.2-15.6), clear of the road poles
+      // (x -30/-10/10/30), the figure (-6) and the traffic light (-12.5).
+      function makeSignTexture(lines, bg, fg) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 80;
+        const x = c.getContext('2d');
+        x.fillStyle = bg; x.fillRect(0, 0, 256, 80);
+        x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = '900 40px Arial, sans-serif';
+        lines.forEach(function (ln, i) {
+          x.fillText(ln, 128, 80 * (i + 0.5) / lines.length);
+        });
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+      function addSign(px, pz, tex, w, h, faceEast) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 2.6, 8), poleMat);
+        pole.position.set(px, 1.5, pz); pole.castShadow = true;
+        scene.add(pole);
+        const board = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, 0.06),
+          new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1 }),
+        );
+        board.position.set(px, 2.55, pz);
+        if (faceEast) board.rotation.y = Math.PI / 2;
+        board.castShadow = true;
+        scene.add(board);
+      }
+      // Bus-stop sign (blue/white) at x=-14, facing the road; Broadway
+      // street sign (green/white) at x=4, facing east down the road.
+      addSign(-14, 15.4, makeSignTexture(['BUS STOP'], '#1d4ed8', '#ffffff'), 1.1, 0.4, false);
+      addSign(4, 15.4, makeSignTexture(['BROADWAY'], '#14532d', '#ffffff'), 1.7, 0.5, true);
+      // Lit newsstand kiosks: warm shop windows (shared storefront texture)
+      // + a dark-green awning slab, on the south sidewalk at x=-18 and x=20.
+      const awningMat = new THREE.MeshStandardMaterial({ color: 0x1d3a24, roughness: 0.9, metalness: 0 });
+      function addKiosk(kx) {
+        const k = new THREE.Group();
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(2.4, 2.0, 1.2),
+          [storefrontMat, storefrontMat, roofMats[0], bottomMat, storefrontMat, storefrontMat],
+        );
+        box.position.y = 1.2; box.castShadow = true; box.receiveShadow = true;
+        k.add(box);
+        const awn = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 0.7), awningMat);
+        awn.position.set(0, 1.85, -0.75); awn.rotation.x = 0.25; awn.castShadow = true;
+        k.add(awn);
+        k.position.set(kx, 0.2, 15.2);
+        scene.add(k);
+      }
+      addKiosk(-18);
+      addKiosk(20);
+
+      // ---------- Traffic: cars that read as cars (v7 Tier 3i) ----------
+      // Body + dark-glass cabin + roof + headlight/taillight dots + wheels +
+      // a headlight pool on the road. ~1/3 lane wide (lanes are 2 units, the
+      // car is 0.69 wide) — NOT dots, NOT soap-bar prisms.
+      const carGlassMat = new THREE.MeshStandardMaterial({ color: 0x0a0f16, roughness: 0.15, metalness: 0.8 });
+      const carTireMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9, metalness: 0 });
+      const headlightMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xfff2cc, emissiveIntensity: 2.5 });
+      const taillightMat = new THREE.MeshStandardMaterial({ color: 0x1a0505, emissive: 0xff2a1a, emissiveIntensity: 2 });
+      const carPoolTex = makeHaloTexture('#ffe9b0');
+      const carPoolMat = new THREE.MeshBasicMaterial({
+        map: carPoolTex, transparent: true, opacity: 0.12,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const wheelGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.07, 10);
+      const lightGeo = new THREE.SphereGeometry(0.05, 8, 8);
+      function makeVehicle(color, dir) {
+        const g = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.35, metalness: 0.6 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.55), bodyMat);
+        body.position.y = 0.26; body.castShadow = true;
+        g.add(body);
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 0.48), carGlassMat);
+        cabin.position.set(-0.05, 0.5, 0); cabin.castShadow = true;
+        g.add(cabin);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.44), bodyMat);
+        roof.position.set(-0.05, 0.63, 0);
+        g.add(roof);
+        for (let k = 0; k < 2; k++) {
+          const sz = k === 0 ? -0.17 : 0.17;
+          const hl = new THREE.Mesh(lightGeo, headlightMat);
+          hl.position.set(0.56, 0.24, sz); g.add(hl);
+          const tl = new THREE.Mesh(lightGeo, taillightMat);
+          tl.position.set(-0.56, 0.24, sz); g.add(tl);
+        }
+        for (let k = 0; k < 2; k++) {
+          const wx = k === 0 ? -0.38 : 0.38;
+          for (let m = 0; m < 2; m++) {
+            const wz = m === 0 ? -0.26 : 0.26;
+            const wh = new THREE.Mesh(wheelGeo, carTireMat);
+            wh.rotation.x = Math.PI / 2;
+            wh.position.set(wx, 0.09, wz);
+            g.add(wh);
+          }
+        }
+        const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1), carPoolMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(1.35, 0.05, 0);
+        g.add(pool);
+        // Headlights face the direction of travel (+x for dir 1).
+        g.rotation.y = dir < 0 ? Math.PI : 0;
+        // Scale so the car is ~1/3 of a 2-unit lane wide (0.69 wide, 1.38 long).
+        g.scale.setScalar(1.25);
+        scene.add(g);
+        return g;
+      }
+      const carColors = [0x3b4a5e, 0x5b3a1a, 0x24344a, 0xdde3ea, 0x8a2f27];
+      const cars = [];
+      // TRAFFIC LANES (v5 fix D2 — the v4 defect: direction was assigned per
+      // CAR, so a tan taxi and a grey car drove head-on in the SAME lane and
+      // passed through each other at t≈3.3-3.6). Direction is now assigned
+      // per LANE: lanes z=3,7,11 run east (+x), z=5,9,13 run west (-x), so
+      // opposite-direction cars can NEVER share a lane. Two cars share a
+      // lane only going the SAME way, at the SAME speed, 48 units apart on
+      // the 96-unit loop — their separation is constant for all t, so they
+      // can never catch up or intersect. Lanes are 2 units apart, cars
+      // 0.69 wide, so adjacent-lane cars clear by 1.3 units. Verified by
+      // simulation (renders/qa-fix-v5/traffic-check.js) over t=0..60.
+      const LANES = [
+        { z: 3, dir: 1 }, { z: 5, dir: -1 }, { z: 7, dir: 1 },
+        { z: 9, dir: -1 }, { z: 11, dir: 1 }, { z: 13, dir: -1 },
+      ];
+      const carPlan = [];
+      LANES.forEach(function (L, li) {
+        const n = li < 4 ? 2 : 1; // 10 cars: lanes 0-3 get a same-direction pair, lanes 4-5 get one
+        for (let k = 0; k < n; k++) {
+          carPlan.push({ lane: L.z, dir: L.dir, off: k * 48 + li * 7, speed: 6 + li * 1.1 });
+        }
+      });
+      carPlan.forEach(function (plan, i) {
+        const grp = makeVehicle(carColors[i % 5], plan.dir);
+        grp.userData = { lane: plan.lane, dir: plan.dir, off: plan.off, speed: plan.speed };
+        grp.position.set(0, 0.12, plan.lane);
+        cars.push(grp);
+      });
+      function updateCars(t) {
+        // Procedural motion (threejs-animation): traffic breathes — a gentle time
+        // warp so speeds swell and ease instead of running mechanically constant.
+        const bt = t + 0.6 * Math.sin(t * 0.35);
+        for (const c of cars) {
+          const u = c.userData;
+          let x = -48 + ((u.off + u.speed * bt * u.dir) % 96 + 96) % 96;
+          if (u.dir < 0) x = 48 - ((u.off + u.speed * bt) % 96 + 96) % 96;
+          c.position.x = x;
+        }
+      }
+
+      // ---------- Houses (beat 3: 91.5% light up) ----------
+      // Real houses (v5 fix D1+D6): the v4 houses were flat boxes — pale
+      // grey slabs unlit (the "whole district of flat boxes" in every aerial
+      // frame) and flat cream slabs lit. Each house now has windowed walls
+      // (canvas facade: 2 windows + door per face, varied wall colours),
+      // a pitched roof, and a chimney on some. The lighting wave does NOT
+      // swap the whole box to a flat colour any more: it switches the
+      // window EMISSIVE on (warm lit windows) while the walls, roof and
+      // windows stay visible — a lit house, not a lit card.
+      const houseGroup = new THREE.Group();
+      const HOUSE_WALLS = ['#c9b18c', '#8fa0ae', '#9a6a52', '#8a9a7a', '#b08a7a', '#a89a80'];
+      function makeHouseTextures(variant, wallColor) {
+        const S = 128;
+        const mapC = document.createElement('canvas'); mapC.width = S; mapC.height = S;
+        const emiC = document.createElement('canvas'); emiC.width = S; emiC.height = S;
+        const m = mapC.getContext('2d'), e = emiC.getContext('2d');
+        const r = mulberry32(9150 + variant);
+        m.fillStyle = wallColor; m.fillRect(0, 0, S, S);
+        // subtle wall noise so the paint is not a flat fill
+        for (let i = 0; i < 260; i++) {
+          m.fillStyle = 'rgba(0,0,0,' + (0.03 + r() * 0.05).toFixed(2) + ')';
+          m.fillRect(r() * S, r() * S, 2, 2);
+        }
+        e.fillStyle = '#0a0f1a'; e.fillRect(0, 0, S, S);
+        // Two windows + a door. Windows: dark day-glass unlit, warm when lit.
+        // (The texture repeats once per face: one tile = the whole 2.2u wall.)
+        const wins = [
+          { x: 18, y: 30, w: 30, h: 36 }, { x: 80, y: 30, w: 30, h: 36 },
+        ];
+        wins.forEach(function (wn) {
+          m.fillStyle = '#1c2733'; m.fillRect(wn.x - 2, wn.y - 2, wn.w + 4, wn.h + 4);
+          m.fillStyle = '#2a3542'; m.fillRect(wn.x, wn.y, wn.w, wn.h);
+          m.fillStyle = 'rgba(5,7,10,0.85)';
+          m.fillRect(wn.x + wn.w / 2 - 1, wn.y, 2, wn.h);
+          m.fillRect(wn.x, wn.y + wn.h / 2 - 1, wn.w, 2);
+          // lit version: warm glass + tight glow
+          e.fillStyle = '#ffb347'; e.fillRect(wn.x, wn.y, wn.w, wn.h);
+          e.fillStyle = '#0a0f1a';
+          e.fillRect(wn.x + wn.w / 2 - 1, wn.y, 2, wn.h);
+          e.fillRect(wn.x, wn.y + wn.h / 2 - 1, wn.w, 2);
+        });
+        // Door (dark, centre-bottom) + step
+        m.fillStyle = '#3a2a1c'; m.fillRect(56, 82, 16, 46);
+        m.fillStyle = 'rgba(255,255,255,0.12)'; m.fillRect(56, 82, 16, 3);
+        // Eaves shadow line at the top so the wall meets the roof cleanly
+        m.fillStyle = 'rgba(0,0,0,0.35)'; m.fillRect(0, 0, S, 6);
+        const map = new THREE.CanvasTexture(mapC);
+        map.encoding = THREE.sRGBEncoding;
+        const emi = new THREE.CanvasTexture(emiC);
+        emi.encoding = THREE.sRGBEncoding;
+        return { map, emi };
+      }
+      const houseVariants = HOUSE_WALLS.map(function (wc, vi) {
+        const t = makeHouseTextures(vi, wc);
+        const off = new THREE.MeshStandardMaterial({
+          map: t.map, emissiveMap: t.emi, emissive: 0xffffff,
+          emissiveIntensity: 0.06, roughness: 0.9, metalness: 0,
+        });
+        const on = new THREE.MeshStandardMaterial({
+          map: t.map, emissiveMap: t.emi, emissive: 0xffffff,
+          emissiveIntensity: 1.0, roughness: 0.9, metalness: 0,
+        });
+        return { off, on };
+      });
+      const houseRoofMats = [0x2a2118, 0x1a1e24, 0x18241c].map(function (c) {
+        return new THREE.MeshStandardMaterial({ color: c, map: roofTex, roughness: 0.95, metalness: 0 });
+      });
+      const chimneyMat = new THREE.MeshStandardMaterial({ color: 0x6e4a3a, roughness: 0.9, metalness: 0 });
+      const houses = [];
+      const houseRand = mulberry32(915);
+      for (let ix = -4; ix <= 4; ix++) {
+        for (let iz = -8; iz <= -4; iz++) {
+          const hx = ix * 4 + 2, hz = iz * 4 + 2;
+          // True Broadway distance (the old |x+z|<5 cleared the wrong line).
+          if (Math.abs(17 * hx + 12 * hz) / Math.hypot(17, 12) < 4.5) continue;
+          if (houseRand() < 0.2) continue;
+          const vi = Math.floor(houseRand() * houseVariants.length);
+          const variant = houseVariants[vi];
+          const roofMatH = houseRoofMats[Math.floor(houseRand() * houseRoofMats.length)];
+          const hg = new THREE.Group();
+          // Walls: 2.2 wide, 1.2 tall — the windowed facade texture on all
+          // four sides, dark roof on top, dark base underneath. The lit wave
+          // swaps the SIDE entries of the material array only (offArr/onArr)
+          // — roof and base never change.
+          const offArr = [variant.off, variant.off, roofMatH, bottomMat, variant.off, variant.off];
+          const onArr = [variant.on, variant.on, roofMatH, bottomMat, variant.on, variant.on];
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 2.2), offArr);
+          wall.position.y = 0.6;
+          wall.castShadow = true; wall.receiveShadow = true;
+          hg.add(wall);
+          // Pitched roof: two slabs meeting at the ridge.
+          const pitch = 0.61;
+          const slabL = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 2.4), roofMatH);
+          slabL.position.set(-0.55, 1.42, 0); slabL.rotation.z = pitch; slabL.castShadow = true;
+          hg.add(slabL);
+          const slabR = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 2.4), roofMatH);
+          slabR.position.set(0.55, 1.42, 0); slabR.rotation.z = -pitch; slabR.castShadow = true;
+          hg.add(slabR);
+          // Chimney on about half the houses.
+          if (houseRand() < 0.5) {
+            const ch = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.6, 0.28), chimneyMat);
+            ch.position.set(0.6, 1.7, 0.5); ch.castShadow = true;
+            hg.add(ch);
+          }
+          hg.position.set(hx, 0, hz);
+          hg.userData.order = houseRand();
+          hg.userData.wall = wall;
+          hg.userData.offArr = offArr;
+          hg.userData.onArr = onArr;
+          houses.push(hg);
+          houseGroup.add(hg);
+        }
+      }
+      scene.add(houseGroup);
+
+      // ---------- Highway (beats 8, 18, 23): elevated road crossing the neighbourhood ----------
+      const highway = new THREE.Group();
+      // Asphalt-noise deck tops (same roof material as the buildings).
+      // ROUND-1 FIX: the deck tops rendered pale grey-blue and streaky — the
+      // 128px noise stretched over the whole 90-unit face (repeat 1,1) and
+      // the color was too light. Now a dedicated tiled texture (1x20) and a
+      // darker tint, so the decks read as dark asphalt.
+      const hwyDeckSide = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85, metalness: 0 });
+      const hwyTopTex = new THREE.CanvasTexture(roofTex.image);
+      hwyTopTex.wrapS = hwyTopTex.wrapT = THREE.RepeatWrapping;
+      hwyTopTex.repeat.set(1, 20);
+      hwyTopTex.encoding = THREE.sRGBEncoding;
+      const hwyDeckTop = new THREE.MeshStandardMaterial({ color: 0x23272c, map: hwyTopTex, roughness: 0.9, metalness: 0 });
+      const hwyDeckMats = [hwyDeckSide, hwyDeckSide, hwyDeckTop, hwyDeckSide, hwyDeckSide, hwyDeckSide];
+      const hwyDeck = new THREE.Mesh(
+        new THREE.BoxGeometry(4.5, 0.5, 90),
+        hwyDeckMats,
+      );
+      hwyDeck.position.set(14, 3, 0);
+      hwyDeck.castShadow = true; hwyDeck.receiveShadow = true;
+      highway.add(hwyDeck);
+      const hwyEdge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.3, 90),
+        new THREE.MeshBasicMaterial({ color: 0xf5a623 }),
+      );
+      hwyEdge.position.set(11.7, 3.3, 0);
+      highway.add(hwyEdge);
+      // Support pillars.
+      for (let z = -40; z <= 40; z += 10) {
+        const p = new THREE.Mesh(
+          new THREE.BoxGeometry(1, 3, 1),
+          new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.9, metalness: 0 }),
+        );
+        p.position.set(14, 1.5, z);
+        highway.add(p);
+      }
+      // A second deck segment (for beat 18 widening: lanes added one by one).
+      const hwyDeck2 = new THREE.Mesh(
+        new THREE.BoxGeometry(4.5, 0.5, 90),
+        hwyDeckMats,
+      );
+      hwyDeck2.position.set(19.5, 3, 0);
+      hwyDeck2.castShadow = true; hwyDeck2.receiveShadow = true;
+      highway.add(hwyDeck2);
+      const hwyDeck3 = new THREE.Mesh(
+        new THREE.BoxGeometry(4.5, 0.5, 90),
+        hwyDeckMats,
+      );
+      hwyDeck3.position.set(25, 3, 0);
+      hwyDeck3.castShadow = true; hwyDeck3.receiveShadow = true;
+      highway.add(hwyDeck3);
+      scene.add(highway);
+
+      // Green fill plane (beat 23: Rochester — land reclaimed after the highway lifts out).
+      const greenFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(30, 90),
+        new THREE.MeshBasicMaterial({ color: 0x2f7d4f, transparent: true, opacity: 0 }),
+      );
+      greenFill.rotation.x = -Math.PI / 2;
+      greenFill.position.set(14, 0.05, 0);
+      scene.add(greenFill);
+
+      renderer.compile(scene, camera);
+
+      // ---------- Camera presets (STATIC only for beats 5+ — beats 1-4 use
+      // moveCam() per shot, v5 fix D4; no zoom anywhere, Bible §6.7) ----------
+      const CAMS = {
+        aerialStreet: { pos: [0, 24, 34], look: [0, 0, 8] },
+        aerialWide:   { pos: [0, 46, 52], look: [0, 0, 0] },
+        streetLevel:  { pos: [8, 2.5, 8], look: [-30, 1.2, 8] }, // west down the 6-lane road: street, sidewalk + figure on the left, cars passing (B1/B2/B4). x=8 sits WEST of the elevated highway (x=14) so its deck/pillars stay behind the camera
+        gridTop:      { pos: [0, 52, 30], look: [0, 0, 0] },
+        highway:      { pos: [30, 18, 40], look: [14, 2, 0] },
+        dimBack:      { pos: [0, 60, 60], look: [0, 0, 0] },
+      };
+      function setCam(preset) {
+        camera.position.set(preset.pos[0], preset.pos[1], preset.pos[2]);
+        camera.lookAt(preset.look[0], preset.look[1], preset.look[2]);
+      }
+
+      // ---------- 2D diagram canvas ----------
+      const dCan = document.getElementById('diagram');
+      dCan.width = 1920; dCan.height = 1080;
+      const dctx = dCan.getContext('2d');
+      const NAVY = '#0b1220', AMBER = '#f5a623', AMBER_L = '#ffd27a', INK = '#f2f5f9',
+            MUTED = '#9fb3c8', GRIDBLUE = '#5b7fa6', PANEL = 'rgba(17,28,48,0.92)';
+      function panel(x, y, w, h) {
+        dctx.fillStyle = PANEL;
+        dctx.strokeStyle = GRIDBLUE; dctx.lineWidth = 2;
+        dctx.beginPath(); dctx.roundRect(x, y, w, h, 14); dctx.fill(); dctx.stroke();
+      }
+      function txt(s, x, y, size, color, weight, align) {
+        dctx.fillStyle = color || INK;
+        dctx.font = (weight || 700) + ' ' + size + 'px Arial, sans-serif';
+        dctx.textAlign = align || 'left'; dctx.textBaseline = 'middle';
+        dctx.fillText(s, x, y);
+      }
+      function bar(x, y, w, h, frac, color, bg) {
+        dctx.fillStyle = bg || '#1e293b';
+        dctx.beginPath(); dctx.roundRect(x, y, w, h, 8); dctx.fill();
+        if (frac > 0) {
+          dctx.fillStyle = color;
+          dctx.beginPath(); dctx.roundRect(x, y, Math.max(0, w * clamp(frac, 0, 1)), h, 8); dctx.fill();
+        }
+      }
+      // Rough US outline (stylised diagram, not a map projection).
+      const US_OUTLINE = [
+        [180, 300], [420, 240], [700, 250], [950, 210], [1250, 230], [1560, 260],
+        [1680, 330], [1620, 480], [1500, 560], [1420, 700], [1180, 760], [900, 720],
+        [620, 780], [380, 700], [220, 560], [150, 420],
+      ];
+      function usOutline(ctx) {
+        ctx.beginPath();
+        US_OUTLINE.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(46,74,107,0.55)'; ctx.fill();
+        ctx.strokeStyle = GRIDBLUE; ctx.lineWidth = 3; ctx.stroke();
+      }
+      function drawUSMap(p) {
+        // Beat 6: 41,000 miles of interstate draw across the US.
+        panel(80, 120, 1760, 800);
+        txt('THE INTERSTATE SYSTEM — 41,000 MILES', 140, 180, 40, AMBER, 900);
+        dctx.save();
+        dctx.translate(0, 60);
+        usOutline(dctx);
+        // Interstate routes are drawn by DrawSVG on the fxSvg layer (usR0-5),
+        // driven from renderAt — the canvas keeps only the outline + frame.
+        dctx.restore();
+        txt('90% FEDERAL  ·  10% STATE', 140, 880, 36, MUTED, 700);
+      }
+      function drawCrossSection(p) {
+        // Beat 7: 12-ft lane, 70 mph, 14-ft clearance, ~16,000 interchanges.
+        // Kurzgesagt: measurement labels are amber pills that slide in one at a
+        // time (expo-out); the lane grows from the baseline (expo-out).
+        panel(80, 140, 1760, 760);
+        txt('BUILT FOR 70 MPH — THE STANDARD', 140, 200, 40, AMBER, 900);
+        const gy = 640;
+        dctx.strokeStyle = INK; dctx.lineWidth = 4;
+        dctx.beginPath(); dctx.moveTo(160, gy); dctx.lineTo(1760, gy); dctx.stroke();
+        // Lane: 12 ft wide (scaled), grows from the baseline with expo-out.
+        const laneW = 520;
+        const laneGrow = EASE.expoOut(clamp(p * 2, 0, 1));
+        dctx.fillStyle = '#1f2937';
+        dctx.fillRect(700, gy - 130, laneW * laneGrow, 130);
+        if (laneGrow > 0.02) {
+          dctx.fillStyle = '#3b4a5e';
+          dctx.beginPath(); dctx.roundRect(760, gy - 110, 380 * laneGrow, 70, 12); dctx.fill();
+          dctx.fillStyle = AMBER_L;
+          dctx.fillRect(760, gy - 118, 380 * laneGrow, 10);
+        }
+        // Pill label (Kurzgesagt): amber rounded pill, navy text, slides in + fades.
+        function pillLabel(s, x, y, size, thresh) {
+          const q = clamp((p - thresh) / 0.18, 0, 1);
+          if (q <= 0) return;
+          const e = EASE.expoOut(q);
+          const px = x - (1 - e) * 40;
+          dctx.save();
+          dctx.globalAlpha = clamp(q * 1.5, 0, 1);
+          dctx.font = '900 ' + size + 'px Arial, sans-serif';
+          const w = dctx.measureText(s).width + 36;
+          const h = size + 20;
+          dctx.fillStyle = AMBER;
+          dctx.beginPath(); dctx.roundRect(px, y - h / 2, w, h, h / 2); dctx.fill();
+          dctx.fillStyle = NAVY;
+          dctx.textAlign = 'left'; dctx.textBaseline = 'middle';
+          dctx.fillText(s, px + 18, y);
+          dctx.restore();
+        }
+        txt('12-FT LANE', 720, gy - 170, 36, INK, 700);
+        pillLabel('70 MPH DESIGN SPEED', 1260, gy - 170, 30, 0.25);
+        if (p > 0.5) {
+          dctx.strokeStyle = AMBER; dctx.lineWidth = 3;
+          dctx.beginPath(); dctx.moveTo(700, gy - 260); dctx.lineTo(700, gy - 130); dctx.stroke();
+          dctx.beginPath(); dctx.moveTo(1220, gy - 260); dctx.lineTo(1220, gy - 130); dctx.stroke();
+          dctx.beginPath(); dctx.moveTo(700, gy - 260); dctx.lineTo(1220, gy - 260); dctx.stroke();
+          pillLabel('14-FT BRIDGE CLEARANCE', 700, gy - 300, 34, 0.5);
+        }
+        pillLabel('~16,000 INTERCHANGES', 140, 820, 38, 0.75);
+      }
+      function drawZoning(p) {
+        // Beat 11: four city maps colour in single-family yellow.
+        panel(80, 120, 1760, 800);
+        txt('SINGLE-FAMILY-ONLY ZONING — SHARE OF RESIDENTIAL LAND', 140, 180, 38, AMBER, 900);
+        const cities = [
+          { name: 'LOS ANGELES', pct: 75, x: 160, y: 240 },
+          { name: 'MINNEAPOLIS', pct: 70, x: 1000, y: 240 },
+          { name: 'SEATTLE', pct: 81, x: 160, y: 560 },
+          { name: 'SAN JOSE', pct: 94, x: 1000, y: 560 },
+        ];
+        cities.forEach((c, ci) => {
+          const cp = EASE.expoOut(clamp(p * 4 - ci, 0, 1));
+          txt(c.name, c.x, c.y, 30, INK, 900);
+          // Mini grid 8x6 blocks; yellow fraction = pct.
+          const bw = 46, bh = 34, cols = 8, rows = 5;
+          for (let r = 0; r < rows; r++) {
+            for (let cc = 0; cc < cols; cc++) {
+              const idx = r * cols + cc;
+              const lit = idx < Math.floor(cols * rows * c.pct / 100 * cp);
+              dctx.fillStyle = lit ? AMBER : '#24344a';
+              dctx.fillRect(c.x + cc * (bw + 6), c.y + 24 + r * (bh + 6), bw, bh);
+            }
+          }
+          if (cp > 0.6) txt(c.pct + '%', c.x + 700, c.y + 90, 64, AMBER, 900);
+        });
+        txt('NYT MAPPED 10 MAJOR CITIES, 2020 — THE SAME PICTURE', 140, 880, 34, MUTED, 700);
+      }
+      function drawParkingCircle(p) {
+        // Beat 12: the ITE circle — free parking -> measured demand -> required parking.
+        panel(80, 140, 1760, 760);
+        txt('THE PARKING CIRCLE — HOW FREE PARKING MAKES MORE PARKING', 140, 200, 38, AMBER, 900);
+        // The circle + nodes are drawn by DrawSVG on the fxSvg layer (parkArc +
+        // parkN0-3 + parkL0-3 labels), driven from renderAt — the canvas keeps
+        // only the frame, title and footer.
+        txt('1 SPACE / APARTMENT  ·  1 / 300 SQ FT SHOP  ·  1 / 5 CHURCH SEATS  ·  2 / HOSPITAL BED', 140, 880, 32, MUTED, 700, 'left');
+        txt('FIRST MINIMUM: COLUMBUS, OHIO, 1923', 140, 250, 34, INK, 700);
+      }
+      function drawCostBars(p) {
+        // Beat 13: $28K surface vs $56K garage; rents +20%; LA -13% units.
+        panel(80, 140, 1760, 760);
+        txt('WHAT A PARKING SPACE COSTS', 140, 200, 40, AMBER, 900);
+        txt('SURFACE', 200, 300, 36, INK, 700);
+        bar(200, 330, 700, 56, EASE.expoOut(clamp(p * 2, 0, 1)) * 0.5, AMBER);
+        txt('$28,000', 920, 358, 40, AMBER, 900);
+        txt('GARAGE', 200, 430, 36, INK, 700);
+        bar(200, 460, 1400, 56, EASE.expoOut(clamp(p * 2 - 0.4, 0, 1)), AMBER);
+        txt('$56,000', 1620, 488, 40, AMBER, 900);
+        if (p > 0.55) { txt('RENTS', 200, 580, 36, INK, 700); bar(200, 610, 560, 56, EASE.expoOut(clamp((p - 0.55) * 3, 0, 1)), '#e5484d'); txt('+20%', 780, 638, 40, '#e5484d', 900); }
+        if (p > 0.8) { txt('LA APARTMENTS IN A TYPICAL BUILDING', 200, 710, 36, INK, 700); bar(200, 740, 700, 56, EASE.expoOut(clamp((p - 0.8) * 3, 0, 1)) * 0.87, GRIDBLUE); txt('−13% UNITS', 920, 768, 40, '#e5484d', 900); }
+      }
+      function drawStreetcarMap(p) {
+        // Beat 14: the streetcar network shrinks to the surviving handful.
+        panel(80, 140, 1760, 760);
+        txt('THE STREETCAR NETWORK — BEFORE AND AFTER', 140, 200, 38, AMBER, 900);
+        const nodes = [];
+        const r = mulberry32(1949);
+        for (let i = 0; i < 26; i++) nodes.push([220 + r() * 1480, 280 + r() * 480]);
+        const keep = clamp(1 - EASE.power2InOut(p), 0, 1); // network shrinks as p grows (smooth in-out)
+        const nShow = Math.max(4, Math.round(26 * keep));
+        dctx.strokeStyle = 'rgba(91,127,166,0.7)'; dctx.lineWidth = 3;
+        for (let i = 1; i < nShow; i++) {
+          dctx.beginPath(); dctx.moveTo(nodes[i - 1][0], nodes[i - 1][1]); dctx.lineTo(nodes[i][0], nodes[i][1]); dctx.stroke();
+        }
+        nodes.forEach((n, i) => {
+          if (i >= nShow) return;
+          dctx.fillStyle = i < 4 ? AMBER : GRIDBLUE;
+          dctx.beginPath(); dctx.arc(n[0], n[1], i < 4 ? 12 : 8, 0, Math.PI * 2); dctx.fill();
+        });
+        txt('~25 CITIES', 140, 820, 38, MUTED, 700);
+        if (p > 0.6) txt('SURVIVORS: SAN FRANCISCO · NEW ORLEANS · + A HANDFUL', 700, 820, 36, AMBER, 900);
+      }
+      function drawInduced(p) {
+        // Beat 19: 1% more road -> ~1% more driving; elasticity 1.03.
+        panel(80, 140, 1760, 760);
+        txt('THE FUNDAMENTAL LAW OF ROAD CONGESTION', 140, 200, 38, AMBER, 900);
+        txt('DURANTON & TURNER, AMERICAN ECONOMIC REVIEW, 2011', 140, 250, 34, MUTED, 700);
+        txt('ROADS +1%', 200, 360, 38, INK, 700);
+        bar(200, 390, 1300, 64, EASE.expoOut(clamp(p * 1.6, 0, 1)), GRIDBLUE);
+        txt('DRIVING +1%', 200, 510, 38, INK, 700);
+        bar(200, 540, 1300, 64, EASE.expoOut(clamp(p * 1.6 - 0.15, 0, 1)), AMBER);
+        if (p > 0.65) {
+          txt('ELASTICITY 1.03', 1560, 420, 44, AMBER, 900);
+          txt('1% MORE ROAD ≈ 1% MORE DRIVING', 200, 680, 38, AMBER, 900);
+        }
+        if (p > 0.8) {
+          txt('WHY: MORE TRIPS  ·  MORE TRUCKING  ·  MORE PEOPLE MOVE IN', 200, 740, 34, INK, 700);
+          txt('DOWNS, 1962: PEAK TRAFFIC RISES TO FILL CAPACITY', 200, 800, 34, MUTED, 700);
+        }
+      }
+      function drawNetherlands(p) {
+        // Beat 22: Netherlands map, bike share, deaths falling, cycle paths drawing.
+        panel(80, 120, 1760, 800);
+        txt('THE NETHERLANDS CHOSE DIFFERENTLY', 140, 180, 40, AMBER, 900);
+        // Stylised NL outline (tall, narrow).
+        dctx.beginPath();
+        dctx.moveTo(420, 260); dctx.lineTo(560, 240); dctx.lineTo(640, 320); dctx.lineTo(600, 480);
+        dctx.lineTo(640, 640); dctx.lineTo(560, 780); dctx.lineTo(430, 760); dctx.lineTo(380, 560);
+        dctx.lineTo(400, 380); dctx.closePath();
+        dctx.fillStyle = 'rgba(46,74,107,0.55)'; dctx.fill();
+        dctx.strokeStyle = GRIDBLUE; dctx.lineWidth = 3; dctx.stroke();
+        // Cycle paths are drawn by DrawSVG on the fxSvg layer (nlP0-3 + nlDot via
+        // MotionPath), driven from renderAt — the canvas keeps the outline + stats.
+        // Kurzgesagt: the stat lines drop in one at a time (slide + fade, expo-out).
+        function statLine(s, x, y, size, color, weight, thresh) {
+          const q = clamp((p - thresh) / 0.15, 0, 1);
+          if (q <= 0) return;
+          const e = EASE.expoOut(q);
+          dctx.save();
+          dctx.globalAlpha = clamp(q * 1.5, 0, 1);
+          txt(s, x, y + (1 - e) * 28, size, color, weight);
+          dctx.restore();
+        }
+        statLine('27% OF TRIPS BY BIKE', 900, 340, 44, AMBER, 900, 0.1);
+        statLine('AMSTERDAM 38%  ·  ZWOLLE 46%', 900, 400, 30, INK, 700, 0.25);
+        statLine('35,000+ KM OF SEPARATED CYCLE PATHS', 900, 470, 30, INK, 700, 0.4);
+        statLine('ROAD DEATHS: 3,264 (1972) → 675 (2024)', 900, 540, 30, INK, 700, 0.55);
+        statLine('NOT A DIFFERENT CULTURE. A DIFFERENT SET OF RULES.', 140, 880, 28, MUTED, 700, 0.7);
+      }
+      function drawGrantsMap(p) {
+        // Beat 23 (second half): $3.3B Reconnecting Communities grants across the US.
+        panel(80, 120, 1760, 800);
+        txt('$3.3 BILLION TO RECONNECT NEIGHBOURHOODS — 2024', 140, 180, 38, AMBER, 900);
+        dctx.save(); dctx.translate(0, 60); usOutline(dctx); dctx.restore();
+        const r = mulberry32(33);
+        const dots = [];
+        for (let i = 0; i < 22; i++) dots.push([260 + r() * 1300, 300 + r() * 420]);
+        dots.forEach((d, i) => {
+          if (p * dots.length < i) return;
+          const pop = EASE.backOut14(clamp(p * dots.length - i, 0, 1));
+          dctx.fillStyle = AMBER;
+          dctx.beginPath(); dctx.arc(d[0], d[1], Math.max(1, 10 * pop), 0, Math.PI * 2); dctx.fill();
+        });
+        txt('ROCHESTER TORE OUT ITS DOWNTOWN INNER LOOP, 2018 — 6+ ACRES RECLAIMED, $250M+ WALKABLE DEVELOPMENT', 140, 880, 28, MUTED, 700);
+      }
+
+      // ---------- DOM overlay helpers ----------
+      const el = (id) => document.getElementById(id);
+      function show(id) { el(id).classList.remove('hidden'); }
+      function hide(id) { el(id).classList.add('hidden'); }
+      function setText(id, s) { el(id).textContent = s; }
+      function hideAllOverlay() {
+        ['partTag', 'hookText', 'subText', 'ruleCards', 'bigNum', 'bigLabel', 'docCard',
+         'stampText', 'gaugeWrap', 'billList', 'captionBar', 'endLine'].forEach(hide);
+        hide('dim');
+        // Reset entrance inline styles so a later beat starts clean (the entrance
+        // helpers recompute transform/opacity from lt every frame they run).
+        ['partTag', 'hookText', 'subText', 'bigNum', 'bigLabel', 'docCard', 'stampText',
+         'gaugeWrap', 'billList', 'captionBar', 'endLine'].forEach((id) => {
+          const n = el(id); n.style.transform = ''; n.style.opacity = ''; n.style.top = ''; n.style.clipPath = '';
+        });
+        document.querySelectorAll('.ruleCard').forEach((c) => { c.style.transform = ''; c.style.opacity = ''; });
+        document.querySelectorAll('.wword').forEach((w) => { w.style.transform = ''; w.style.opacity = ''; });
+        el('mapPin').style.transform = ''; el('mapPin').style.opacity = '';
+      }
+      function hideAllFx() {
+        ['usRoutesG', 'parkCircleG', 'nlPathsG', 'graphG'].forEach((id) => el(id).classList.add('hidden'));
+        ['routeDot', 'nlDot'].forEach((id) => el(id).classList.add('hidden'));
+        hide('mapPin');
+        hide('mapPinRing');
+      }
+      // DrawSVG seek: set a path's drawn fraction (0..1) via the DrawSVG plugin.
+      function drawSVGSet(id, frac) {
+        const n = document.getElementById(id);
+        if (!n) return;
+        gsap.set(n, { drawSVG: '0% ' + (clamp(frac, 0, 1) * 100).toFixed(1) + '%' });
+      }
+      // MotionPath seek: place a dot at `frac` (0..1) along a path.
+      function motionDot(dotId, pathId, frac) {
+        const dot = document.getElementById(dotId);
+        const path = document.getElementById(pathId);
+        if (!dot || !path) return;
+        gsap.set(dot, {
+          motionPath: { path, align: path, alignOrigin: [0.5, 0.5], start: 0, end: clamp(frac, 0, 1) },
+        });
+      }
+      // ---------- Dawn grade (v5 fix D3) ----------
+      // Beats 1-3 are dawn (dimmer, warmer, windows glowing, streetlights
+      // on); beat 4 is full morning. dawnK ramps 0->1 over t=45-51, so the
+      // grade crosses the t=50 cut SMOOTHLY instead of a hard night->day
+      // jump — most of the brightening happens BEFORE the cut, and the ramp
+      // finishes just after it. Pure function of t; beats 5+ run at k=1
+      // (the v4 day values, unchanged).
+      const DAWN_SUN = new THREE.Color(0xffcf99), MORN_SUN = new THREE.Color(0xffedd0);
+      const DAWN_FOG = new THREE.Color(0xaab4be), MORN_FOG = new THREE.Color(0xc7d3dc);
+      const DAWN_SKY = new THREE.Color(0x8a7a68), MORN_SKY = new THREE.Color(0xffffff);
+      const _gradeC = new THREE.Color();
+      function dawnKAt(t) { return smoothstep((t - 45) / 6); }
+      function applyDawnGrade(t) {
+        const k = dawnKAt(t);
+        sun.intensity = lerp(1.55, 1.8, k);
+        sun.color.lerpColors(DAWN_SUN, MORN_SUN, k);
+        skyFill.intensity = lerp(0.35, 0.5, k);
+        hemiLight.intensity = lerp(0.38, 0.5, k);
+        ambLight.intensity = lerp(0.22, 0.3, k);
+        renderer.toneMappingExposure = lerp(0.98, 1.05, k);
+        _gradeC.lerpColors(DAWN_SKY, MORN_SKY, k);
+        sky.material.color.copy(_gradeC);
+        _gradeC.lerpColors(DAWN_FOG, MORN_FOG, k);
+        scene.fog.color.copy(_gradeC);
+        scene.background.copy(_gradeC);
+        sunGlowMat.opacity = lerp(0.5, 0.3, k);
+        const ms = lerp(24, 15, k);
+        morningSun.scale.set(ms, ms, 1);
+        morningSunMat.opacity = lerp(0.95, 0.55, k);
+        crownHaloMat.opacity = lerp(0.14, 0.08, k);
+        carPoolMat.opacity = lerp(0.5, 0.12, k);
+        storefrontMat.emissiveIntensity = lerp(0.8, 0.5, k);
+        for (const key in facadeMats) {
+          const fm = facadeMats[key];
+          fm.emissiveIntensity = fm.userData.baseEmi * lerp(1.6, 1.0, k);
+        }
+        return k;
+      }
+
+      // ---------- Camera moves (v5 fix D4) ----------
+      // One continuous slow move per shot, pure function of absolute t so
+      // the move never resets at a beat boundary. Dolly/drift/push only —
+      // never a zoom (banned). moveCam(fromPos, fromLook, toPos, toLook, k)
+      // with k = 0..1 over the shot's span.
+      function moveCam(p0, l0, p1, l1, k) {
+        const e = smoothstep(k);
+        camera.position.set(lerp(p0[0], p1[0], e), lerp(p0[1], p1[1], e), lerp(p0[2], p1[2], e));
+        camera.lookAt(lerp(l0[0], l1[0], e), lerp(l0[1], l1[1], e), lerp(l0[2], l1[2], e));
+      }
+
+      // ---------- Pill reveal (v5 fix D8) ----------
+      // A pill must never sit on screen at full width with no text (the v4
+      // empty-bar defect). The pill's clip-path + opacity track the WORD
+      // reveal: the clip edge follows the leading word's eased rise (the
+      // average of the per-word eases), so the edge lands BETWEEN words,
+      // never slicing a glyph in half — and the pill is never wider than
+      // the words actually visible. At p=0 nothing shows.
+      function pillReveal(elm, p, span, gap, nWords) {
+        let s = 0;
+        for (let i = 0; i < nWords; i++) {
+          s += EASE.power4Out(stagP(p, i, 0, span, gap));
+        }
+        const k = clamp(s / nWords, 0, 1);
+        elm.style.clipPath = 'inset(0 ' + ((1 - k) * 100).toFixed(1) + '% 0 0)';
+        elm.style.opacity = String(clamp(k * 3, 0, 1));
+      }
+
+      // ---------- renderAt: the whole video is a pure function of t ----------
+      function renderAt(t) {
+        const beat = beatAt(t);
+        const lt = t - beat.start;
+        const dur = beat.end - beat.start;
+        const p = clamp(lt / dur, 0, 1);
+        hideAllOverlay();
+        hideAllFx();
+        dctx.clearRect(0, 0, 1920, 1080);
+        updateCars(t);
+        const dk = applyDawnGrade(t); // dawn->morning grade ramp (v5 fix D3)
+
+        // Defaults: highway at rest, decks visible, green hidden, diagonal fully
+        // drawn (beat 5 animates its draw-on), sidewalk glow off.
+        highway.position.y = 0;
+        hwyDeck2.visible = true; hwyDeck3.visible = true;
+        greenFill.material.opacity = 0;
+        diagLine.geometry.setDrawRange(0, 49);
+        // Broadway draw (v7 look): beats 1-4 show the avenue fully drawn (as
+        // before); beat 5 replays the draw-on with the eased progress.
+        const drawE = beat.kind === 'grid1811' ? EASE.expoOut(clamp(p / 0.45, 0, 1)) : 1;
+        bwayGroup.visible = drawE > 0;
+        bwayRoadMat.opacity = drawE;
+        bwayRibbon.scale.x = Math.max(drawE, 0.001);
+        bwayGlow.visible = drawE > 0 && beat.id >= 5;
+        bwayGlow.scale.x = Math.max(drawE, 0.001);
+        bwayGlowMat.opacity = beat.id >= 5 ? 0.10 * drawE : 0;
+        // Streetlights fade in with the avenue (poles appear once the road is
+        // drawn; heads/halos/pools fade with the draw). Dawn-scaled (v5 fix
+        // D10): strong warm heads + halos + pools while it is still dawn,
+        // settling to the faint day values by full morning.
+        streetlightGroup.visible = drawE > 0;
+        headMat.emissiveIntensity = lerp(2.2, 0.8, dk) * drawE;
+        haloMat.opacity = lerp(0.55, 0.15, dk) * drawE;
+        streetPoolMat.opacity = lerp(0.35, 0.06, dk) * drawE;
+        walkTopMat.emissiveIntensity = 0;
+
+        switch (beat.kind) {
+          case 'hook': {
+            // Shot A (t=0-34, shared with promise + streetToday 1st half): one
+            // unbroken slow push-in + drift, never frozen (v5 fix D4).
+            moveCam([2, 26, 37], [0, 0, 8], [-2, 20, 29.5], [1, 0, 5], t / 34);
+            // Kinetic type (SplitText + shotcraft opening/letterspace-materialize):
+            // the hook title slides up word by word out of a mask (power4.out).
+            const hw = ensureSplit(el('hookText'), 'NOT BUILT FOR YOU');
+            // The reveal starts before the beat so the hook reads complete from
+            // the very first frame (the thumbnail) — B7.
+            wordReveal(hw, p, -0.5, 0.4, 0.08);
+            show('hookText');
+            setText('captionBar', 'Your street was not built for you.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.25) / 0.4, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'promise': {
+            moveCam([2, 26, 37], [0, 0, 8], [-2, 20, 29.5], [1, 0, 5], t / 34);
+            // SplitText (letterspace-materialize) for the promise line.
+            const sw = ensureSplit(el('subText'), 'FIVE RULES WROTE YOUR STREET');
+            wordReveal(sw, p, 0, 0.35, 0.07);
+            // Pill reveals WITH its first word (v5 fix D8) — no empty bar.
+            pillReveal(el('subText'), p, 0.35, 0.07, 5);
+            show('subText');
+            // Deck-deal (shotcraft ui-entrance/deck-deal-flyin): cards deal in from
+            // the centre with a back.out pop, staggered — not a flat fade.
+            show('ruleCards');
+            const cards = document.querySelectorAll('.ruleCard');
+            cards.forEach((c, i) => {
+              const fromCenter = Math.abs(i - 2);
+              const qc = stagP(p, fromCenter, 0.1, 0.35, 0.08);
+              dealIn(c, EASE.backOut14(qc), 32, 0.92);
+            });
+            setText('captionBar', 'The check, the map, the word, the widening, and the bill.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.45) / 0.3, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'streetToday': {
+            // Cut from the street to the wide aerial halfway through (a step, not a zoom).
+            // Both shots move continuously (v5 fix D4): shot A keeps pushing in
+            // to t=34, shot B pushes + drifts across the high-angle section.
+            if (lt < 16) {
+              moveCam([2, 26, 37], [0, 0, 8], [-2, 20, 29.5], [1, 0, 5], t / 34);
+            } else {
+              moveCam([0, 46, 52], [0, 0, 0], [6, 40, 46], [-3, 0, -3], (t - 34) / 16);
+            }
+            if (lt < 16) {
+              // claude-graph + video-data-viz Build-Up: the line draws while the
+              // number counts up with its tip (expo-out deceleration).
+              const v = 3.3 * EASE.expoOut(clamp(lt / 12, 0, 1));
+              setText('bigNum', v.toFixed(1) + ' TRILLION');
+              setText('bigLabel', 'MILES DRIVEN IN 2024 — THE MOST EVER');
+              show('bigNum'); show('bigLabel');
+              show('graphG');
+              const gp = EASE.expoOut(clamp(lt / 12, 0, 1));
+              drawSVGSet('graphPath', gp);
+              motionDot('graphDot', 'graphPath', gp);
+            } else {
+              // Houses light up in waves (expo-out); the number counts up with the tip.
+              // Lit = warm windows switched ON (emissive), walls/roof stay (v5 fix D6).
+              const litFrac = EASE.expoOut(clamp((lt - 16) / 18, 0, 1)) * 0.915;
+              houses.forEach((h) => {
+                h.userData.wall.material = h.userData.order < litFrac ? h.userData.onArr : h.userData.offArr;
+              });
+              const pct = 91.5 * EASE.expoOut(clamp((lt - 16) / 14, 0, 1));
+              setText('bigNum', pct.toFixed(1) + '%');
+              setText('bigLabel', 'OF HOUSEHOLDS OWN AT LEAST ONE CAR');
+              show('bigNum'); show('bigLabel');
+              show('graphG');
+              const gp2 = EASE.expoOut(clamp((lt - 16) / 14, 0, 1));
+              drawSVGSet('graphPath', gp2);
+              motionDot('graphDot', 'graphPath', gp2);
+            }
+            setText('captionBar', lt < 16 ? 'America has 4.2 million miles of public roads.' : '91.5% of households own at least one car.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'morning': {
+            // Shot C (t=50-83): slow dolly west down the road (v5 fix D4) —
+            // the camera walks the street with the narration instead of
+            // sitting locked off while cars slide past it.
+            moveCam([8, 2.5, 8], [-30, 1.2, 8], [-4, 2.0, 8.5], [-38, 1.6, 8], (t - 50) / 33);
+            const mw = ensureSplit(el('partTag'), 'THE STREET TODAY');
+            wordReveal(mw, p, 0, 0.3, 0.08);
+            // Pill reveals WITH its first word (v5 fix D8) — no empty bar at t=50.
+            pillReveal(el('partTag'), p, 0.3, 0.08, 3);
+            show('partTag');
+            // Ambient layer (motion-design): the narrow sidewalk glows softly so the
+            // eye finds "two people cannot pass" — the frame itself stays still.
+            walkTopMat.emissive.setHex(0xf5a623);
+            walkTopMat.emissiveIntensity = 0.05 + 0.03 * Math.sin(t * 1.2);
+            setText('captionBar', lt < (dur / 2)
+              ? 'Six lanes. A sidewalk two people cannot pass.'
+              : 'The bus stop is a sign on a pole. No bench. No shade.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.02) / 0.15, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'grid1811': {
+            setCam(CAMS.gridTop);
+            // Map-route (claude-map-route): the Broadway diagonal draws itself
+            // (3D drawRange = DrawSVG in 3D), then the pin drops with a bounce
+            // (back.out(2)) and the destination card (1811) pops after it lands.
+            // drawE is computed in the renderAt defaults above.
+            diagLine.geometry.setDrawRange(0, Math.max(2, Math.floor(1 + 48 * drawE)));
+            // v7 pin fix: the drop is FAST (0.05 of the beat, ~2.7s) — the old
+            // 0.18 window (~9.5s) read as a slow float, not a drop.
+            const pinQ = clamp((p - 0.5) / 0.05, 0, 1);
+            if (pinQ > 0) {
+              show('mapPin');
+              const pe = EASE.backOut2(pinQ);
+              el('mapPin').style.transform = 'translate(-50%, -100%) translateY(' + ((1 - pe) * -260).toFixed(1) + 'px) scale(' + (0.6 + 0.4 * pe).toFixed(3) + ')';
+              el('mapPin').style.opacity = String(clamp(pinQ * 2, 0, 1));
+            }
+            // Ground ring: pulses once right after the pin lands (p 0.55-0.65).
+            if (pinQ >= 1) {
+              show('mapPinRing');
+              const rk = clamp((p - 0.55) / 0.1, 0, 1);
+              const ringEl = el('mapPinRing');
+              ringEl.style.opacity = String(0.85 * (1 - rk));
+              ringEl.style.transform = 'translate(-50%, -50%) scale(' + (0.6 + 0.7 * rk).toFixed(3) + ')';
+            }
+            // Destination card: 1811 counts up after the pin lands, then pops.
+            const yr = Math.round(1800 + 11 * EASE.expoOut(clamp((p - 0.62) / 0.3, 0, 1)));
+            setText('bigNum', String(yr));
+            setText('bigLabel', 'THE COMMISSIONERS\u2019 PLAN — 12 AVENUES, 155 STREETS');
+            show('bigNum'); show('bigLabel');
+            bigNumSet(EASE.backOut14(clamp((p - 0.62) / 0.2, 0, 1)), 0.94);
+            // ROUND-1 FIX: the 1811 pill (top 380px) covered the landed pin
+            // at (960,540) — the pin vanished under its own payoff. Raised to
+            // 300px here so the pin + ring stay visible below the pill.
+            el('bigNum').style.top = '300px';
+            setText('captionBar', 'Broadway was older than the grid itself.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.7) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'check1956': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            drawUSMap(p);
+            // DrawSVG (shotcraft ui-entrance/draw-svg-trace): the six interstate
+            // routes draw one after another (expo-out), a red dot rides the first.
+            show('usRoutesG');
+            for (let ri = 0; ri < 6; ri++) {
+              const rp = EASE.expoOut(clamp(p * 6 - ri, 0, 1));
+              drawSVGSet('usR' + ri, rp);
+            }
+            show('routeDot');
+            motionDot('routeDot', 'usR0', EASE.expoOut(clamp(p * 6, 0, 1)));
+            setText('docTitle', 'THE FEDERAL-AID HIGHWAY ACT — JUNE 29, 1956');
+            // The $25B counts up (expo-out odometer) instead of typing linearly.
+            const amt = Math.round(25000000000 * EASE.expoOut(clamp(p * 1.2, 0, 1)));
+            el('docBody').innerHTML =
+              '<p>Authorised for 41,000 miles of interstate over ten years — the largest public works project in American history to that time.</p>' +
+              '<div class="big">$' + amt.toLocaleString('en-US') + '</div>' +
+              '<p>Washington paid <b>90%</b>. The states paid 10%. No city ever got that deal for a train line.</p>';
+            enterY(el('docCard'), EASE.power4Out(clamp(p / 0.2, 0, 1)), 40);
+            show('docCard');
+            setText('captionBar', 'Washington paid nine dollars out of every ten.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.1) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'standards': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            drawCrossSection(p);
+            setText('captionBar', 'Twelve-foot lanes. Seventy miles an hour. Built to cut through a city.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'displacement': {
+            setCam(CAMS.highway);
+            // Houses near the highway go down in a wave (nearest first, easeInOut)
+            // instead of all at once linearly — anticipation, then follow-through.
+            houses.forEach((h, i) => {
+              const f = EASE.power2InOut(clamp((p * 1.3 - h.userData.order * 0.4), 0, 1));
+              h.scale.y = Math.max(0.02, 1 - f);
+            });
+            if (lt < dur / 2) {
+              const disp = Math.round(475000 * EASE.expoOut(clamp(lt / 14, 0, 1)));
+              setText('bigNum', disp.toLocaleString('en-US') + '+');
+              setText('bigLabel', 'HOUSEHOLDS DISPLACED — MORE THAN A MILLION PEOPLE');
+              show('bigNum'); show('bigLabel');
+              bigNumSet(EASE.backOut14(clamp(lt / 3, 0, 1)), 0.94);
+            } else {
+              setText('docTitle', 'NASHVILLE — INTERSTATE 40 · MIAMI — INTERSTATE 95');
+              el('docBody').innerHTML =
+                '<p><b>620</b> houses, <b>27</b> apartment buildings, <b>6</b> Black churches demolished in Nashville.</p>' +
+                '<p style="margin-top:10px">In Miami, I-95 flattened Overtown — about <b>10,000</b> people forced out.</p>';
+              enterY(el('docCard'), EASE.power4Out(clamp((lt - dur / 2) / 4, 0, 1)), 40);
+              show('docCard');
+            }
+            setText('captionBar', 'The cheapest land in the path was the neighbourhood nobody in power wanted to protect.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'gasPreview': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            // KPI odometer (claude-graph + gauge-readout): the year counts up with
+            // expo-out and the gauge fill grows 0→50% instead of sitting static.
+            const year = 1993 + Math.floor(33 * EASE.expoOut(clamp(p * 1.1, 0, 1)));
+            setText('gaugeLabel', 'FEDERAL GAS TAX — STUCK SINCE 1993');
+            el('gaugeFill').style.width = (50 * EASE.expoOut(clamp(p * 1.4, 0, 1))).toFixed(1) + '%';
+            const cents = (18.4 * EASE.expoOut(clamp(p * 1.2, 0, 1))).toFixed(1);
+            setText('gaugeVal', cents + '\u00A2 / GALLON');
+            setText('gaugeNote', 'YEAR: ' + year + '  ·  IF INDEXED IT WOULD BE ~37\u00A2');
+            enterY(el('gaugeWrap'), EASE.power4Out(clamp(p / 0.2, 0, 1)), 40);
+            show('gaugeWrap');
+            setText('captionBar', 'The tax that was supposed to pay for the roads has not moved in more than thirty years.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.1) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'rehook1': {
+            setCam(CAMS.aerialWide);
+            const rw = ensureSplit(el('partTag'), 'RULE 2 \u00B7 THE MAP');
+            wordReveal(rw, p, 0, 0.4, 0.1);
+            pillReveal(el('partTag'), p, 0.4, 0.1, 5);
+            show('partTag');
+            setText('captionBar', 'A second rule decided what could be built beside the roads.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.15) / 0.3, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'zoning': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            drawZoning(p);
+            setText('captionBar', 'On three quarters of the land, it is illegal to build anything but a single house.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'parkingMin': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            drawParkingCircle(p);
+            // DrawSVG (shotcraft draw-svg-trace + orbit-ring-title-open): the circle
+            // draws itself, then the four nodes pop in one at a time (back.out).
+            show('parkCircleG');
+            drawSVGSet('parkArc', EASE.expoOut(clamp(p / 0.4, 0, 1)));
+            for (let i = 0; i < 4; i++) {
+              const nq = clamp((p - 0.35 - i * 0.12) / 0.12, 0, 1);
+              const ne = EASE.backOut17(nq);
+              const node = document.getElementById('parkN' + i);
+              const lab = document.getElementById('parkL' + i);
+              const r = 26 * ne;
+              node.setAttribute('r', String(Math.max(0.1, r)));
+              node.style.opacity = String(clamp(nq * 2, 0, 1));
+              lab.style.opacity = String(clamp((nq - 0.3) * 2, 0, 1));
+            }
+            setText('captionBar', 'A parking minimum forces every new building to include parking spaces.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'parkingCost': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            drawCostBars(p);
+            setText('captionBar', 'A parking space is not free. The cost goes into the rent.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'mythCheck': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            drawStreetcarMap(p);
+            setText('docTitle', 'THE 1949 VERDICT — NATIONAL CITY LINES');
+            el('docBody').innerHTML =
+              '<p>Convicted of monopolising the sale of buses and supplies. <b>Acquitted</b> of monopolising transit itself.</p>' +
+              '<p style="margin-top:10px">Historians call the simple version an urban legend. The streetcar mostly died of economics.</p>';
+            enterY(el('docCard'), EASE.power4Out(clamp(p / 0.2, 0, 1)), 40);
+            show('docCard');
+            // Stamp slam (kinetic-type stamp): each verdict slams in with a fast
+            // ease-in + back.out settle instead of swapping text silently.
+            const stamp = p < 0.33 ? 'GM FINED\n$5,000' : p < 0.66 ? 'TREASURER FINED\n$1' : 'ACQUITTED';
+            const sq = clamp(((p % 0.33) + 0.33) % 0.33 / 0.12, 0, 1);
+            setText('stampText', stamp);
+            stampIn(el('stampText'), sq);
+            show('stampText');
+            setText('captionBar', 'The conspiracy is a satisfying story. The economics is the real one.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.1) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'jaywalk': {
+            setCam(CAMS.streetLevel);
+            // claude-graph: the death count climbs with expo-out while the line
+            // draws, the dot riding its tip — then the number lands with a pulse.
+            const v = Math.round(17500 * EASE.expoOut(clamp(lt / 20, 0, 1)));
+            setText('bigNum', v.toLocaleString('en-US'));
+            setText('bigLabel', 'KILLED IN 1923 — THREE QUARTERS OF THEM PEDESTRIANS');
+            show('bigNum'); show('bigLabel');
+            const jp = clamp(lt / 20, 0, 1);
+            if (jp >= 1) bigNumSet(EASE.backOut14(clamp((lt - 20) / 2, 0, 1)), 0.96);
+            show('graphG');
+            const gp3 = EASE.expoOut(jp);
+            drawSVGSet('graphPath', gp3);
+            motionDot('graphDot', 'graphPath', gp3);
+            setText('captionBar', 'Before the 1920s, the street belonged to the pedestrian.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'motordom': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            setText('docTitle', 'THE CINCINNATI PETITION — 1923');
+            el('docBody').innerHTML =
+              '<p><b>42,000</b> residents signed a petition to put speed governors on every car — limiting them to <b>25 mph</b>.</p>' +
+              '<p style="margin-top:10px">The measure failed. The industry learned its lesson: control the law before the law controls you.</p>';
+            enterY(el('docCard'), EASE.power4Out(clamp(p / 0.2, 0, 1)), 40);
+            show('docCard');
+            // The insult becomes a crime: "JAY" slams onto the screen.
+            setText('stampText', 'JAY');
+            stampIn(el('stampText'), clamp(p / 0.12, 0, 1));
+            show('stampText');
+            setText('captionBar', 'They took an old insult and turned it into a crime: jaywalking.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.1) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'ordinance': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            setText('docTitle', 'MODEL MUNICIPAL TRAFFIC ORDINANCE — 1928');
+            el('docBody').innerHTML =
+              '<p>Pedestrians cross <b>only at crosswalks, and only at right angles</b>. The template: Los Angeles, 1925.</p>' +
+              '<p style="margin-top:10px">Detroit, 1922 — the Packard Motor Company built a fake tombstone: \u201CErected to the memory of Mr. J. Walker: he stepped from the curb without looking.\u201D</p>';
+            enterY(el('docCard'), EASE.power4Out(clamp(p / 0.2, 0, 1)), 40);
+            show('docCard');
+            setText('captionBar', 'The street had been socially rebuilt before it was physically rebuilt.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.1) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'rehook2': {
+            setCam(CAMS.highway);
+            // Lanes are added one by one with a "thunk" — each deck slides in from
+            // the side (power3.out) + a back.out settle, instead of just appearing.
+            hwyDeck2.visible = lt > 4;
+            hwyDeck3.visible = lt > 8;
+            const d2e = EASE.backOut12(clamp((lt - 4) / 1.2, 0, 1));
+            const d3e = EASE.backOut12(clamp((lt - 8) / 1.2, 0, 1));
+            hwyDeck2.position.x = 19.5 + (1 - clamp(d2e, 0, 1)) * 40;
+            hwyDeck3.position.x = 25 + (1 - clamp(d3e, 0, 1)) * 40;
+            const rw2 = ensureSplit(el('partTag'), 'RULE 4 \u00B7 THE WIDENING');
+            wordReveal(rw2, p, 0, 0.4, 0.1);
+            pillReveal(el('partTag'), p, 0.4, 0.1, 5);
+            show('partTag');
+            setText('bigNum', lt > 8 ? '3 LANES' : lt > 4 ? '2 LANES' : '1 LANE');
+            setText('bigLabel', 'THE JAM COMES BACK EVERY TIME');
+            show('bigNum'); show('bigLabel');
+            // The lane count pops (back.out) on every change.
+            const laneT = lt > 8 ? lt - 8 : lt > 4 ? lt - 4 : lt;
+            bigNumSet(EASE.backOut14(clamp(laneT / 1.2, 0, 1)), 0.9);
+            setText('captionBar', 'The highway is jammed, so the city adds a lane. Then the jam comes back.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'induced': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            drawInduced(p);
+            setText('captionBar', 'Add one percent more road, and you get about one percent more driving.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'bill': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            // List reveal (shotcraft ui-entrance/list-reveal): rows slide in from
+            // the left one at a time, each amount counting up (odometer, expo-out);
+            // the TOTAL lands with a back.out pop.
+            const rows = document.querySelectorAll('#billRows .billRow');
+            const amts = [4680, 1715, 1332, 4570, 12297];
+            rows.forEach((r, i) => {
+              const q = clamp((p - i * 0.15) / 0.2, 0, 1);
+              if (q <= 0) { r.style.display = 'none'; return; }
+              r.style.display = 'flex';
+              const e = EASE.power4Out(q);
+              r.style.opacity = String(e);
+              let tr = 'translateX(' + ((1 - e) * -24).toFixed(1) + 'px)';
+              if (i === 4) {
+                const pe = EASE.backOut14(clamp((p - 0.6) / 0.15, 0, 1));
+                tr += ' scale(' + (0.96 + 0.04 * pe).toFixed(3) + ')';
+              }
+              r.style.transform = tr;
+              const amt = Math.round(amts[i] * EASE.expoOut(q));
+              r.querySelector('.billAmt').textContent = '$' + amt.toLocaleString('en-US');
+            });
+            show('billList');
+            setText('captionBar', '$1,025 a month. The price of admission to American life.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'gasHtf': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            // Comparison Reveal (video-data-viz): the actual 18.4¢ counts up and
+            // the fill grows; the indexed ~37¢ is the ghosted comparison.
+            setText('gaugeLabel', 'THE GAS TAX VS THE BILL');
+            el('gaugeFill').style.width = (50 * EASE.expoOut(clamp(p * 1.2, 0, 1))).toFixed(1) + '%';
+            const c2 = (18.4 * EASE.expoOut(clamp(p * 1.2, 0, 1))).toFixed(1);
+            setText('gaugeVal', c2 + '\u00A2');
+            setText('gaugeNote', 'WOULD BE ~37\u00A2 IF INDEXED  ·  GENERAL-REVENUE TRANSFERS SINCE 2008: $100B+');
+            enterY(el('gaugeWrap'), EASE.power4Out(clamp(p / 0.2, 0, 1)), 40);
+            show('gaugeWrap');
+            setText('captionBar', 'The driver pays less every year. Everybody else picks up the bill.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.1) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'netherlands': {
+            setCam(CAMS.dimBack);
+            show('dim');
+            drawNetherlands(p);
+            // DrawSVG (draw-svg-trace): the four cycle paths draw one after
+            // another (expo-out); a red dot rides the main path (MotionPath).
+            show('nlPathsG');
+            for (let pi = 0; pi < 4; pi++) {
+              drawSVGSet('nlP' + pi, EASE.expoOut(clamp(p * 4 - pi, 0, 1)));
+            }
+            show('nlDot');
+            motionDot('nlDot', 'nlP0', EASE.expoOut(clamp(p * 4, 0, 1)));
+            setText('captionBar', 'That is not a different culture. That is a different set of rules.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'rochester': {
+            if (lt < dur / 2) {
+              setCam(CAMS.highway);
+              // Crane-rise (shotcraft camera/crane-rise-reveal): the highway lifts
+              // with a back.out settle, the land turning green underneath.
+              const k = clamp((lt / (dur / 2)) * 1.2, 0, 1);
+              highway.position.y = 8 * EASE.backOut12(k);
+              greenFill.material.opacity = 0.85 * EASE.expoOut(k);
+              const acres = Math.round(6 * EASE.expoOut(clamp(lt / 8, 0, 1)));
+              setText('bigNum', acres + '+ ACRES');
+              setText('bigLabel', 'RECLAIMED — $250M+ IN WALKABLE DEVELOPMENT');
+              show('bigNum'); show('bigLabel');
+              bigNumSet(EASE.backOut14(clamp(lt / 3, 0, 1)), 0.94);
+            } else {
+              setCam(CAMS.dimBack);
+              show('dim');
+              drawGrantsMap(clamp((lt - dur / 2) / (dur / 2), 0, 1));
+            }
+            setText('captionBar', 'The country that spent seventy years building for the car is now spending billions to undo some of it.');
+            enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
+            show('captionBar');
+            break;
+          }
+          case 'loopback': {
+            setCam(CAMS.aerialStreet);
+            show('ruleCards');
+            // The five rules dim with expo-out (follow-through), not an instant cut.
+            document.querySelectorAll('.ruleCard').forEach((c) => { c.style.opacity = String(1 - 0.65 * EASE.expoOut(clamp(lt / 3, 0, 1))); });
+            // Text-as-mask (shotcraft opening/text-as-mask): each line reveals word
+            // by word out of a mask; the amber words land with the payoff.
+            const lineHtml = lt < 7
+              ? 'So look at your street again.<br>It was <span class="amber">not built for you</span>.'
+              : 'If your street looks different now, <span class="amber">subscribe</span>,<br>and tomorrow, the country that fixed it.';
+            const ew = ensureSplit(el('endLine'), lineHtml);
+            const lp = lt < 7 ? clamp(lt / 6, 0, 1) : clamp((lt - 7) / 6, 0, 1);
+            wordReveal(ew, lp, 0, 0.35, 0.04);
+            show('endLine');
+            break;
+          }
+        }
+        renderer.render(scene, camera);
+      }
+
+      renderAt(0);
+
+      window.addEventListener('hf-seek', (e) => {
+        renderAt(e.detail.time);
+      });
+
+      // Root timeline (empty, paused): the canvas is driven by hf-seek.
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines = window.__timelines || {};
+      window.__timelines['main'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
