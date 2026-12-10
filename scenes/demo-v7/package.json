@@ -1,0 +1,1 @@
+{"name":"demo-10s-skills","private":true,"scripts":{"check":"npx --yes hyperframes@0.10.18 check","dev":"npx --yes hyperframes@0.10.18 preview","render":"npx --yes hyperframes@0.10.18 render","share":"npx --yes hyperframes@0.10.18 share"},"type":"module"}
