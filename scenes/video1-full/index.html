@@ -102,8 +102,20 @@
         text-align: center;
       }
       #gaugeWrap .gLabel { font-size: 36px; font-weight: 700; color: #f2f5f9; margin-bottom: 18px; }
-      #gaugeBar { height: 46px; background: #1e293b; border-radius: 23px; overflow: hidden; border: 2px solid #5b7fa6; }
-      #gaugeFill { height: 100%; background: #f5a623; width: 0%; }
+      #gaugeBar { height: 46px; background: #1e293b; border-radius: 23px; overflow: hidden; border: 2px solid #5b7fa6; position: relative; }
+      #gaugeFill { height: 100%; background: #f5a623; width: 0%; position: relative; z-index: 1; }
+      /* v8: the INDEXED ghost fill — the rising quantity in beat 9 (18.4c -> ~37c)
+         and the marching-hatch indexed zone in beat 21. Hatched lighter amber so
+         it reads as "what it would be", never as the actual tax. Sits under the
+         solid actual fill (z-index 0 < 1). */
+      #gaugeFillIdx { position: absolute; left: 0; top: 0; height: 100%; width: 0%; z-index: 0;
+        background: repeating-linear-gradient(45deg, rgba(255,210,122,0.85) 0 10px, rgba(255,210,122,0.35) 10px 20px); }
+      /* v8: reading highlight — a soft amber wash that sweeps down the document
+         card over the beat (beats 16/17), so the card itself never sits still. */
+      #docHi {
+        position: absolute; left: 120px; top: 230px; width: 700px; height: 56px;
+        background: rgba(245,166,35,0.16); border-radius: 8px; pointer-events: none;
+      }
       #gaugeVal { font-size: 110px; font-weight: 900; color: #f5a623; margin-top: 16px; }
       #gaugeNote { font-size: 34px; color: #9fb3c8; margin-top: 8px; }
       /* Bill */
@@ -224,6 +236,9 @@
           <text id="parkL1" x="1420" y="626" font-family="Arial, sans-serif" font-size="36" font-weight="900" fill="#f2f5f9" text-anchor="middle">MEASURED DEMAND</text>
           <text id="parkL2" x="960" y="856" font-family="Arial, sans-serif" font-size="36" font-weight="900" fill="#f2f5f9" text-anchor="middle">REQUIRED BY LAW</text>
           <text id="parkL3" x="500" y="626" font-family="Arial, sans-serif" font-size="36" font-weight="900" fill="#f2f5f9" text-anchor="middle">MORE FREE PARKING</text>
+          <!-- v8 fix F3: orbit dot — rides the arc tip while it draws, then keeps
+               orbiting once around so the tail never sits still. -->
+          <circle id="parkOrbitDot" r="14" fill="#e5484d" stroke="#ffffff" stroke-width="3" />
         </g>
         <g id="nlPathsG" class="hidden" fill="none" stroke="#f5a623" stroke-width="4" stroke-linecap="round">
           <path id="nlP0" d="M430 300 L520 360 L580 450" />
@@ -259,10 +274,11 @@
         <div id="bigNum" class="hidden"></div>
         <div id="bigLabel" class="hidden"></div>
         <div id="docCard" class="hidden"><h2 id="docTitle"></h2><div id="docBody"></div></div>
+        <div id="docHi" class="hidden"></div>
         <div id="stampText" class="hidden"></div>
         <div id="gaugeWrap" class="hidden">
           <div class="gLabel" id="gaugeLabel"></div>
-          <div id="gaugeBar"><div id="gaugeFill"></div></div>
+          <div id="gaugeBar"><div id="gaugeFillIdx"></div><div id="gaugeFill"></div></div>
           <div id="gaugeVal"></div>
           <div id="gaugeNote"></div>
         </div>
@@ -1906,6 +1922,109 @@
           dctx.beginPath(); dctx.roundRect(x, y, Math.max(0, w * clamp(frac, 0, 1)), h, 8); dctx.fill();
         }
       }
+      // Amber pill label (Kurzgesagt): solid amber rounded pill, navy text.
+      // Caller gates visibility with `if`; no built-in threshold.
+      function drawPill(s, x, y, size) {
+        dctx.save();
+        dctx.font = '900 ' + size + 'px Arial, sans-serif';
+        const w = dctx.measureText(s).width + 36;
+        const h = size + 20;
+        dctx.fillStyle = AMBER;
+        dctx.beginPath(); dctx.roundRect(x, y - h / 2, w, h, h / 2); dctx.fill();
+        dctx.fillStyle = NAVY;
+        dctx.textAlign = 'left'; dctx.textBaseline = 'middle';
+        dctx.fillText(s, x + 18, y);
+        dctx.restore();
+      }
+      // Data-flow dots: 3 dots loop along a bar's grown length, pure function of
+      // absolute time t, so the bar keeps moving after it finishes growing.
+      function flowDots(x, y, w, h, frac, t, color) {
+        if (frac < 0.05) return;
+        const gw = w * frac;
+        for (let k = 0; k < 3; k++) {
+          const u = (t * 0.11 + k / 3) % 1; // one loop per ~9s
+          const cx = x + 14 + u * Math.max(1, gw - 28);
+          dctx.fillStyle = color;
+          dctx.beginPath(); dctx.arc(cx, y + h / 2, 9, 0, Math.PI * 2); dctx.fill();
+        }
+      }
+      // v8 fix (F1-F6/N1-N3): beat-progress rail — a thin track below the panel
+      // with a fill that grows continuously over the whole beat + a pulsing tip
+      // dot. Pure function of (p, t); never saturates before p=1, so no diagram
+      // frame is ever still for >~2s. Drawn after the switch so it sits on top.
+      function beatRail(p, t) {
+        const x0 = 140, x1 = 1780, y = 930;
+        dctx.fillStyle = 'rgba(91,127,166,0.35)';
+        dctx.beginPath(); dctx.roundRect(x0, y, x1 - x0, 6, 3); dctx.fill();
+        const w = (x1 - x0) * clamp(p, 0, 1);
+        if (w > 2) {
+          dctx.fillStyle = AMBER;
+          dctx.beginPath(); dctx.roundRect(x0, y, w, 6, 3); dctx.fill();
+          const cx = x0 + w, cy = y + 3;
+          const r = 9 + 2.5 * Math.sin(t * 2.4);
+          dctx.fillStyle = 'rgba(245,166,35,0.25)';
+          dctx.beginPath(); dctx.arc(cx, cy, r + 7, 0, Math.PI * 2); dctx.fill();
+          dctx.fillStyle = AMBER;
+          dctx.beginPath(); dctx.arc(cx, cy, r, 0, Math.PI * 2); dctx.fill();
+          dctx.fillStyle = NAVY;
+          dctx.beginPath(); dctx.arc(cx, cy, 3.5, 0, Math.PI * 2); dctx.fill();
+        }
+      }
+      // v8: signature tally strip (beat 16) — a count-up bar + counter, pure
+      // function of p, drawn on the diagram canvas below the document card.
+      function drawTally(p, label, total) {
+        txt(label, 140, 760, 30, MUTED, 700);
+        const n = Math.round(total * clamp(p, 0, 1));
+        txt(n.toLocaleString('en-US') + ' / ' + total.toLocaleString('en-US'), 1780, 760, 30, AMBER, 900, 'right');
+        dctx.fillStyle = '#1e293b';
+        dctx.beginPath(); dctx.roundRect(140, 790, 1640, 40, 8); dctx.fill();
+        const w = 1640 * clamp(p, 0, 1);
+        if (w > 0) {
+          dctx.fillStyle = AMBER;
+          dctx.beginPath(); dctx.roundRect(140, 790, w, 40, 8); dctx.fill();
+        }
+      }
+      // v8: reading highlight — a soft amber wash that sweeps down the document
+      // card over the whole beat, so the card itself is never a still image
+      // (beats 16/17). Call after show('docCard').
+      function docHighlight(p) {
+        const hi = el('docHi');
+        const card = el('docCard');
+        const ch = card.offsetHeight || 400;
+        hi.classList.remove('hidden');
+        hi.style.top = (238 + clamp(p, 0, 1) * Math.max(0, ch - 72)) + 'px';
+      }
+      // v8: vertical timeline (beat 17) — 1922 Detroit, 1925 Los Angeles, 1928
+      // Ordinance, with a marker that travels it continuously + a pulsing halo
+      // on the year just passed.
+      function drawOrdinanceTimeline(p, t) {
+        const x = 1560, y0 = 300, y1 = 700;
+        const years = [
+          { y: 320, s: '1922 · DETROIT' },
+          { y: 500, s: '1925 · LOS ANGELES' },
+          { y: 680, s: '1928 · ORDINANCE' },
+        ];
+        dctx.strokeStyle = GRIDBLUE; dctx.lineWidth = 3;
+        dctx.beginPath(); dctx.moveTo(x, y0); dctx.lineTo(x, y1); dctx.stroke();
+        const dotY = y0 + clamp(p, 0, 1) * (y1 - y0);
+        let active = -1;
+        years.forEach((yr, i) => { if (dotY >= yr.y) active = i; });
+        years.forEach((yr, i) => {
+          const passed = dotY >= yr.y;
+          if (i === active) {
+            const halo = 19 + 5 * Math.sin(t * 3);
+            dctx.fillStyle = 'rgba(245,166,35,0.25)';
+            dctx.beginPath(); dctx.arc(x, yr.y, halo, 0, Math.PI * 2); dctx.fill();
+          }
+          dctx.fillStyle = passed ? AMBER : '#24344a';
+          dctx.beginPath(); dctx.arc(x, yr.y, 13, 0, Math.PI * 2); dctx.fill();
+          txt(yr.s, x - 30, yr.y, 30, passed ? AMBER : MUTED, 900, 'right');
+        });
+        dctx.fillStyle = '#e5484d';
+        dctx.beginPath(); dctx.arc(x, dotY, 12, 0, Math.PI * 2); dctx.fill();
+        dctx.strokeStyle = '#ffffff'; dctx.lineWidth = 3;
+        dctx.beginPath(); dctx.arc(x, dotY, 12, 0, Math.PI * 2); dctx.stroke();
+      }
       // Rough US outline (stylised diagram, not a map projection).
       const US_OUTLINE = [
         [180, 300], [420, 240], [700, 250], [950, 210], [1250, 230], [1560, 260],
@@ -1931,7 +2050,7 @@
         dctx.restore();
         txt('90% FEDERAL  ·  10% STATE', 140, 880, 36, MUTED, 700);
       }
-      function drawCrossSection(p) {
+      function drawCrossSection(p, t) {
         // Beat 7: 12-ft lane, 70 mph, 14-ft clearance, ~16,000 interchanges.
         // Kurzgesagt: measurement labels are amber pills that slide in one at a
         // time (expo-out); the lane grows from the baseline (expo-out).
@@ -1945,11 +2064,30 @@
         const laneGrow = EASE.expoOut(clamp(p * 2, 0, 1));
         dctx.fillStyle = '#1f2937';
         dctx.fillRect(700, gy - 130, laneW * laneGrow, 130);
+        // v8 fix M1: 10-ft shoulders flank the lane — strips grow with the lane,
+        // split from it by dashed edge lines.
         if (laneGrow > 0.02) {
-          dctx.fillStyle = '#3b4a5e';
-          dctx.beginPath(); dctx.roundRect(760, gy - 110, 380 * laneGrow, 70, 12); dctx.fill();
-          dctx.fillStyle = AMBER_L;
-          dctx.fillRect(760, gy - 118, 380 * laneGrow, 10);
+          dctx.fillStyle = '#2a3648';
+          dctx.fillRect(700 - 80 * laneGrow, gy - 130, 80 * laneGrow, 130);
+          dctx.fillRect(1220, gy - 130, 80 * laneGrow, 130);
+          dctx.strokeStyle = 'rgba(242,245,249,0.7)'; dctx.lineWidth = 3;
+          dctx.setLineDash([12, 10]);
+          dctx.beginPath(); dctx.moveTo(700, gy - 130); dctx.lineTo(700, gy); dctx.stroke();
+          dctx.beginPath(); dctx.moveTo(1220, gy - 130); dctx.lineTo(1220, gy); dctx.stroke();
+          dctx.setLineDash([]);
+        }
+        // v8 fix F1: the car DRIVES the lane — a continuous loop, pure function
+        // of absolute time, so the diagram never sits still between pill reveals.
+        // (Replaces the old static car block.)
+        if (laneGrow > 0.5) {
+          const cx = 720 + ((t * 55) % 408); // 55 px/s loop across the lane
+          dctx.fillStyle = '#e8eef5';
+          dctx.beginPath(); dctx.roundRect(cx, gy - 52, 92, 34, 10); dctx.fill();
+          dctx.fillStyle = '#9fb3c8';
+          dctx.beginPath(); dctx.roundRect(cx + 18, gy - 76, 54, 26, 8); dctx.fill();
+          dctx.fillStyle = '#0b1220';
+          dctx.beginPath(); dctx.arc(cx + 22, gy - 16, 9, 0, Math.PI * 2); dctx.fill();
+          dctx.beginPath(); dctx.arc(cx + 70, gy - 16, 9, 0, Math.PI * 2); dctx.fill();
         }
         // Pill label (Kurzgesagt): amber rounded pill, navy text, slides in + fades.
         function pillLabel(s, x, y, size, thresh) {
@@ -1971,6 +2109,7 @@
         }
         txt('12-FT LANE', 720, gy - 170, 36, INK, 700);
         pillLabel('70 MPH DESIGN SPEED', 1260, gy - 170, 30, 0.25);
+        pillLabel('10-FT SHOULDERS', 140, gy - 170, 30, 0.38); // v8 fix M1
         if (p > 0.5) {
           dctx.strokeStyle = AMBER; dctx.lineWidth = 3;
           dctx.beginPath(); dctx.moveTo(700, gy - 260); dctx.lineTo(700, gy - 130); dctx.stroke();
@@ -1991,7 +2130,11 @@
           { name: 'SAN JOSE', pct: 94, x: 1000, y: 560 },
         ];
         cities.forEach((c, ci) => {
-          const cp = EASE.expoOut(clamp(p * 4 - ci, 0, 1));
+          // v8 fix F2: cells light LINEARLY, one quarter of the beat per city, back
+          // to back with no gaps (the old expo-out finished each city in the first
+          // ~30% of its quarter, then the frame froze for the rest of it). The
+          // final lit counts are unchanged (same formula at cp=1).
+          const cp = clamp(p * 4 - ci, 0, 1);
           txt(c.name, c.x, c.y, 30, INK, 900);
           // Mini grid 8x6 blocks; yellow fraction = pct.
           const bw = 46, bh = 34, cols = 8, rows = 5;
@@ -2030,14 +2173,16 @@
         if (p > 0.55) { txt('RENTS', 200, 580, 36, INK, 700); bar(200, 610, 560, 56, EASE.expoOut(clamp((p - 0.55) * 3, 0, 1)), '#e5484d'); txt('+20%', 780, 638, 40, '#e5484d', 900); }
         if (p > 0.8) { txt('LA APARTMENTS IN A TYPICAL BUILDING', 200, 710, 36, INK, 700); bar(200, 740, 700, 56, EASE.expoOut(clamp((p - 0.8) * 3, 0, 1)) * 0.87, GRIDBLUE); txt('−13% UNITS', 920, 768, 40, '#e5484d', 900); }
       }
-      function drawStreetcarMap(p) {
+      function drawStreetcarMap(p, t) {
         // Beat 14: the streetcar network shrinks to the surviving handful.
         panel(80, 140, 1760, 760);
         txt('THE STREETCAR NETWORK — BEFORE AND AFTER', 140, 200, 38, AMBER, 900);
         const nodes = [];
         const r = mulberry32(1949);
         for (let i = 0; i < 26; i++) nodes.push([220 + r() * 1480, 280 + r() * 480]);
-        const keep = clamp(1 - EASE.power2InOut(p), 0, 1); // network shrinks as p grows (smooth in-out)
+        // v8 fix F4: the shrink is LINEAR (the old power2InOut sat still at both
+        // ends of the beat), so a node drops every ~3s, steadily, all beat long.
+        const keep = clamp(1 - p, 0, 1); // network shrinks as p grows (linear)
         const nShow = Math.max(4, Math.round(26 * keep));
         dctx.strokeStyle = 'rgba(91,127,166,0.7)'; dctx.lineWidth = 3;
         for (let i = 1; i < nShow; i++) {
@@ -2048,25 +2193,61 @@
           dctx.fillStyle = i < 4 ? AMBER : GRIDBLUE;
           dctx.beginPath(); dctx.arc(n[0], n[1], i < 4 ? 12 : 8, 0, Math.PI * 2); dctx.fill();
         });
+        // v8 fix F4: a pulse dot travels the surviving network continuously
+        // (one traversal per ~20s, pure function of absolute t) — the map never
+        // sits still between node drops / stamp changes.
+        const vis = nodes.slice(0, nShow);
+        const cum = [0];
+        for (let i = 1; i < vis.length; i++) {
+          cum.push(cum[i - 1] + Math.hypot(vis[i][0] - vis[i - 1][0], vis[i][1] - vis[i - 1][1]));
+        }
+        const totalLen = cum[cum.length - 1] || 1;
+        const s = ((t * 0.05) % 1) * totalLen;
+        let seg = 0;
+        while (seg < cum.length - 2 && cum[seg + 1] < s) seg++;
+        const segLen = (cum[seg + 1] - cum[seg]) || 1;
+        const u = (s - cum[seg]) / segLen;
+        const dx = lerp(vis[seg][0], vis[seg + 1][0], u);
+        const dy = lerp(vis[seg][1], vis[seg + 1][1], u);
+        dctx.fillStyle = 'rgba(229,72,77,0.25)';
+        dctx.beginPath(); dctx.arc(dx, dy, 20, 0, Math.PI * 2); dctx.fill();
+        dctx.fillStyle = '#e5484d';
+        dctx.beginPath(); dctx.arc(dx, dy, 11, 0, Math.PI * 2); dctx.fill();
+        dctx.strokeStyle = '#ffffff'; dctx.lineWidth = 3;
+        dctx.beginPath(); dctx.arc(dx, dy, 11, 0, Math.PI * 2); dctx.stroke();
         txt('~25 CITIES', 140, 820, 38, MUTED, 700);
         if (p > 0.6) txt('SURVIVORS: SAN FRANCISCO · NEW ORLEANS · + A HANDFUL', 700, 820, 36, AMBER, 900);
       }
-      function drawInduced(p) {
+      function drawInduced(p, t) {
         // Beat 19: 1% more road -> ~1% more driving; elasticity 1.03.
         panel(80, 140, 1760, 760);
         txt('THE FUNDAMENTAL LAW OF ROAD CONGESTION', 140, 200, 38, AMBER, 900);
         txt('DURANTON & TURNER, AMERICAN ECONOMIC REVIEW, 2011', 140, 250, 34, MUTED, 700);
         txt('ROADS +1%', 200, 360, 38, INK, 700);
-        bar(200, 390, 1300, 64, EASE.expoOut(clamp(p * 1.6, 0, 1)), GRIDBLUE);
+        const f1 = EASE.expoOut(clamp(p * 1.6, 0, 1));
+        bar(200, 390, 1300, 64, f1, GRIDBLUE);
         txt('DRIVING +1%', 200, 510, 38, INK, 700);
-        bar(200, 540, 1300, 64, EASE.expoOut(clamp(p * 1.6 - 0.15, 0, 1)), AMBER);
-        if (p > 0.65) {
-          txt('ELASTICITY 1.03', 1560, 420, 44, AMBER, 900);
-          txt('1% MORE ROAD ≈ 1% MORE DRIVING', 200, 680, 38, AMBER, 900);
+        const f2 = EASE.expoOut(clamp(p * 1.6 - 0.15, 0, 1));
+        bar(200, 540, 1300, 64, f2, AMBER);
+        // v8 fix F5: data-flow dots ride each bar continuously (looping fractions
+        // of the grown bar, pure function of t) — the beat's ~54s frozen stretch
+        // was after the bars finished growing; the dots never stop.
+        flowDots(200, 390, 1300, 64, f1, t, '#ffffff');
+        flowDots(200, 540, 1300, 64, f2, t, '#0b1220');
+        if (p > 0.6) {
+          // v8 fix C1: ELASTICITY 1.03 was drawn at x=1560 — past the right frame
+          // edge (the "3" sliced at x=1920) and outside the panel. Now an amber
+          // pill inside the panel, left-aligned at x=200, for the whole duration.
+          drawPill('ELASTICITY 1.03', 200, 660, 40);
+          txt('1% MORE ROAD ≈ 1% MORE DRIVING', 200, 720, 38, AMBER, 900);
         }
-        if (p > 0.8) {
-          txt('WHY: MORE TRIPS  ·  MORE TRUCKING  ·  MORE PEOPLE MOVE IN', 200, 740, 34, INK, 700);
-          txt('DOWNS, 1962: PEAK TRAFFIC RISES TO FILL CAPACITY', 200, 800, 34, MUTED, 700);
+        if (p > 0.72) {
+          // v8 fix M2: the narrated 10% -> +1.5% figure + the 1983-2003 study window.
+          txt('10% MORE ROAD  →  +1.5% POPULATION OVER 20 YEARS  (1983–2003)', 200, 770, 34, AMBER, 900);
+        }
+        if (p > 0.82) {
+          txt('WHY: MORE TRIPS  ·  MORE TRUCKING  ·  MORE PEOPLE MOVE IN', 200, 820, 34, INK, 700);
+          txt('DOWNS, 1962: PEAK TRAFFIC RISES TO FILL CAPACITY', 200, 865, 34, MUTED, 700);
         }
       }
       function drawNetherlands(p) {
@@ -2122,11 +2303,11 @@
       function setText(id, s) { el(id).textContent = s; }
       function hideAllOverlay() {
         ['partTag', 'hookText', 'subText', 'ruleCards', 'bigNum', 'bigLabel', 'docCard',
-         'stampText', 'gaugeWrap', 'billList', 'captionBar', 'endLine'].forEach(hide);
+         'docHi', 'stampText', 'gaugeWrap', 'billList', 'captionBar', 'endLine'].forEach(hide);
         hide('dim');
         // Reset entrance inline styles so a later beat starts clean (the entrance
         // helpers recompute transform/opacity from lt every frame they run).
-        ['partTag', 'hookText', 'subText', 'bigNum', 'bigLabel', 'docCard', 'stampText',
+        ['partTag', 'hookText', 'subText', 'bigNum', 'bigLabel', 'docCard', 'docHi', 'stampText',
          'gaugeWrap', 'billList', 'captionBar', 'endLine'].forEach((id) => {
           const n = el(id); n.style.transform = ''; n.style.opacity = ''; n.style.top = ''; n.style.clipPath = '';
         });
@@ -2429,8 +2610,9 @@
           case 'standards': {
             setCam(CAMS.dimBack);
             show('dim');
-            drawCrossSection(p);
-            setText('captionBar', 'Twelve-foot lanes. Seventy miles an hour. Built to cut through a city.');
+            drawCrossSection(p, t);
+            // v8 fix M1: caption now names the shoulders too, like the narration.
+            setText('captionBar', 'Twelve-foot lanes, ten-foot shoulders. Seventy miles an hour.');
             enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
             show('captionBar');
             break;
@@ -2465,14 +2647,21 @@
           case 'gasPreview': {
             setCam(CAMS.dimBack);
             show('dim');
-            // KPI odometer (claude-graph + gauge-readout): the year counts up with
-            // expo-out and the gauge fill grows 0→50% instead of sitting static.
-            const year = 1993 + Math.floor(33 * EASE.expoOut(clamp(p * 1.1, 0, 1)));
+            // v8 fix W1: the gauge is HELD at 18.4c for the whole beat — the tax
+            // has been 18.4c/gal flat since 1993. No year counter, no year<->cents
+            // pairing (the old climb asserted false pairs: 11.0c/2011, 18.2c/2025).
+            // The moving quantity is the INDEXED value: a hatched ghost fill grows
+            // 18.4c -> ~37c across the beat; that is the true rising quantity.
             setText('gaugeLabel', 'FEDERAL GAS TAX — STUCK SINCE 1993');
-            el('gaugeFill').style.width = (50 * EASE.expoOut(clamp(p * 1.4, 0, 1))).toFixed(1) + '%';
-            const cents = (18.4 * EASE.expoOut(clamp(p * 1.2, 0, 1))).toFixed(1);
-            setText('gaugeVal', cents + '\u00A2 / GALLON');
-            setText('gaugeNote', 'YEAR: ' + year + '  ·  IF INDEXED IT WOULD BE ~37\u00A2');
+            el('gaugeFill').style.width = '50%';
+            const idxEl = el('gaugeFillIdx');
+            idxEl.style.left = '0%';
+            idxEl.style.width = (50 + 50 * clamp(p, 0, 1)).toFixed(1) + '%';
+            idxEl.style.backgroundPosition = '0px 0';
+            const idx = 18.4 + (37 - 18.4) * clamp(p, 0, 1);
+            setText('gaugeVal', '18.4\u00A2 / GALLON');
+            setText('gaugeNote', 'IF INDEXED FOR INFLATION IT WOULD BE ~' + idx.toFixed(1) + '\u00A2');
+            el('gaugeVal').style.transform = '';
             enterY(el('gaugeWrap'), EASE.power4Out(clamp(p / 0.2, 0, 1)), 40);
             show('gaugeWrap');
             setText('captionBar', 'The tax that was supposed to pay for the roads has not moved in more than thirty years.');
@@ -2506,10 +2695,17 @@
             drawParkingCircle(p);
             // DrawSVG (shotcraft draw-svg-trace + orbit-ring-title-open): the circle
             // draws itself, then the four nodes pop in one at a time (back.out).
+            // v8 fix F3: the arc draws LINEARLY over the first 70% of the beat (the
+            // old expo-out finished it in the first ~9s, then the frame froze);
+            // nodes pop as the arc reaches them (clockwise from 3 o'clock: right,
+            // bottom, left, top); a dot rides the arc tip, then keeps orbiting
+            // once around for the rest of the beat, so the tail never sits still.
             show('parkCircleG');
-            drawSVGSet('parkArc', EASE.expoOut(clamp(p / 0.4, 0, 1)));
+            const arcP = clamp(p / 0.7, 0, 1);
+            drawSVGSet('parkArc', arcP);
+            const nodeAt = [0.77, 0.02, 0.27, 0.52]; // N0 top, N1 right, N2 bottom, N3 left
             for (let i = 0; i < 4; i++) {
-              const nq = clamp((p - 0.35 - i * 0.12) / 0.12, 0, 1);
+              const nq = clamp((arcP - nodeAt[i]) / 0.08, 0, 1);
               const ne = EASE.backOut17(nq);
               const node = document.getElementById('parkN' + i);
               const lab = document.getElementById('parkL' + i);
@@ -2518,6 +2714,11 @@
               node.style.opacity = String(clamp(nq * 2, 0, 1));
               lab.style.opacity = String(clamp((nq - 0.3) * 2, 0, 1));
             }
+            const orb = p <= 0.7 ? arcP : (p - 0.7) / 0.3;
+            const ang = orb * Math.PI * 2;
+            const od = document.getElementById('parkOrbitDot');
+            od.setAttribute('cx', String(960 + 230 * Math.cos(ang)));
+            od.setAttribute('cy', String(560 + 230 * Math.sin(ang)));
             setText('captionBar', 'A parking minimum forces every new building to include parking spaces.');
             enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
             show('captionBar');
@@ -2535,7 +2736,7 @@
           case 'mythCheck': {
             setCam(CAMS.dimBack);
             show('dim');
-            drawStreetcarMap(p);
+            drawStreetcarMap(p, t);
             setText('docTitle', 'THE 1949 VERDICT — NATIONAL CITY LINES');
             el('docBody').innerHTML =
               '<p>Convicted of monopolising the sale of buses and supplies. <b>Acquitted</b> of monopolising transit itself.</p>' +
@@ -2586,6 +2787,11 @@
             setText('stampText', 'JAY');
             stampIn(el('stampText'), clamp(p / 0.12, 0, 1));
             show('stampText');
+            // v8 fix N1: the petition card sat still for ~21s. A signature tally
+            // counts 0 -> 42,000 across the whole beat + the reading highlight
+            // sweeps the card itself.
+            drawTally(p, 'SIGNATURES COLLECTED', 42000);
+            docHighlight(p);
             setText('captionBar', 'They took an old insult and turned it into a crime: jaywalking.');
             enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.1) / 0.2, 0, 1)), 24);
             show('captionBar');
@@ -2600,6 +2806,11 @@
               '<p style="margin-top:10px">Detroit, 1922 — the Packard Motor Company built a fake tombstone: \u201CErected to the memory of Mr. J. Walker: he stepped from the curb without looking.\u201D</p>';
             enterY(el('docCard'), EASE.power4Out(clamp(p / 0.2, 0, 1)), 40);
             show('docCard');
+            // v8 fix N2: the ordinance card sat still for ~40s. A vertical timeline
+            // (1922 Detroit -> 1925 Los Angeles -> 1928 Ordinance) with a marker
+            // travelling it continuously + the reading highlight sweeping the card.
+            drawOrdinanceTimeline(p, t);
+            docHighlight(p);
             setText('captionBar', 'The street had been socially rebuilt before it was physically rebuilt.');
             enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.1) / 0.2, 0, 1)), 24);
             show('captionBar');
@@ -2633,7 +2844,7 @@
           case 'induced': {
             setCam(CAMS.dimBack);
             show('dim');
-            drawInduced(p);
+            drawInduced(p, t);
             setText('captionBar', 'Add one percent more road, and you get about one percent more driving.');
             enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
             show('captionBar');
@@ -2673,11 +2884,22 @@
             show('dim');
             // Comparison Reveal (video-data-viz): the actual 18.4¢ counts up and
             // the fill grows; the indexed ~37¢ is the ghosted comparison.
+            // v8 fix N3: the gauge climb itself is UNCHANGED (not a defect — no
+            // year counter here). After it lands, the indexed zone (50-100% of the
+            // bar) appears with a marching hatch, so the tail never sits still.
             setText('gaugeLabel', 'THE GAS TAX VS THE BILL');
             el('gaugeFill').style.width = (50 * EASE.expoOut(clamp(p * 1.2, 0, 1))).toFixed(1) + '%';
             const c2 = (18.4 * EASE.expoOut(clamp(p * 1.2, 0, 1))).toFixed(1);
             setText('gaugeVal', c2 + '\u00A2');
             setText('gaugeNote', 'WOULD BE ~37\u00A2 IF INDEXED  ·  GENERAL-REVENUE TRANSFERS SINCE 2008: $100B+');
+            const idxEl2 = el('gaugeFillIdx');
+            if (p > 0.5) {
+              idxEl2.style.left = '50%';
+              idxEl2.style.width = '50%';
+              idxEl2.style.backgroundPosition = ((t * 24) % 20).toFixed(1) + 'px 0';
+            } else {
+              idxEl2.style.width = '0%';
+            }
             enterY(el('gaugeWrap'), EASE.power4Out(clamp(p / 0.2, 0, 1)), 40);
             show('gaugeWrap');
             setText('captionBar', 'The driver pays less every year. Everybody else picks up the bill.');
@@ -2690,13 +2912,16 @@
             show('dim');
             drawNetherlands(p);
             // DrawSVG (draw-svg-trace): the four cycle paths draw one after
-            // another (expo-out); a red dot rides the main path (MotionPath).
+            // another; a red dot rides the main path (MotionPath).
+            // v8 fix F6: paths draw LINEARLY (the old expo-out finished each path
+            // in its first ~2s, then the frame froze) — the last path is still
+            // drawing when the beat ends, so the tail never sits still.
             show('nlPathsG');
             for (let pi = 0; pi < 4; pi++) {
-              drawSVGSet('nlP' + pi, EASE.expoOut(clamp(p * 4 - pi, 0, 1)));
+              drawSVGSet('nlP' + pi, clamp(p * 4 - pi, 0, 1));
             }
             show('nlDot');
-            motionDot('nlDot', 'nlP0', EASE.expoOut(clamp(p * 4, 0, 1)));
+            motionDot('nlDot', 'nlP0', clamp(p * 4, 0, 1));
             setText('captionBar', 'That is not a different culture. That is a different set of rules.');
             enterY(el('captionBar'), EASE.power4Out(clamp((p - 0.05) / 0.2, 0, 1)), 24);
             show('captionBar');
@@ -2741,6 +2966,18 @@
             show('endLine');
             break;
           }
+        }
+        // v8 fix (F1-F6/N1-N3): living beat-progress rail on every diagram-led
+        // beat — a fill that grows continuously over the whole beat + a pulsing
+        // tip dot, so no diagram frame is ever still for >~2s. NOT on beats 1-5
+        // (seg1 is clean and untouched) and NOT on the 3D-led beats, which
+        // already move (displacement, jaywalk, rehook2, rochester 1st half,
+        // loopback, rehook1).
+        if (['check1956', 'standards', 'gasPreview', 'zoning', 'parkingMin', 'parkingCost',
+             'mythCheck', 'motordom', 'ordinance', 'induced', 'bill', 'gasHtf',
+             'netherlands'].includes(beat.kind)) beatRail(p, t);
+        if (beat.kind === 'rochester' && lt >= dur / 2) {
+          beatRail(clamp((lt - dur / 2) / (dur / 2), 0, 1), t);
         }
         renderer.render(scene, camera);
       }
