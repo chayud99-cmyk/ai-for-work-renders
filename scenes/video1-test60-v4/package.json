@@ -1,0 +1,1 @@
+{"name":"urban-grid-video1","private":true,"scripts":{"check":"npx --yes hyperframes@0.10.18 check","dev":"npx --yes hyperframes@0.10.18 preview","render":"npx --yes hyperframes@0.10.18 render","render60":"npx --yes hyperframes@0.10.18 render --start 0 --end 60"},"type":"module"}
