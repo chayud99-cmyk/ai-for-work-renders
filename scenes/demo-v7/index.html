@@ -1,0 +1,1559 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <!-- Vendored locally (no network at render time): gsap 3.15.0 core,
+         motion-kit.js (hand-shaped curves), three r149 UMD -->
+    <script src="assets/lib/gsap.min.js"></script>
+    <script src="assets/motion-kit.js"></script>
+    <script src="assets/lib/three.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        margin: 0; width: 1920px; height: 1080px;
+        overflow: hidden; background: #0b1220;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+      #root { width: 100%; height: 100%; }
+      #scene {
+        position: absolute; inset: 0;
+        width: 1920px; height: 1080px; display: block;
+      }
+      #overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+
+      /* Vignette grade (Tier 4): subtle dark corners, lifts the render edge off. */
+      #vignette {
+        position: absolute; inset: 0;
+        background: radial-gradient(ellipse 78% 78% at 50% 50%,
+          rgba(0,0,0,0) 58%, rgba(4,6,12,0.30) 100%);
+      }
+
+      /* --- Simulation HUD: one small line (de-UI, Tier 3l) --- */
+      #hud { position: absolute; left: 48px; bottom: 48px; }
+      #hud-inner {
+        background: rgba(8, 15, 28, 0.8);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 10px;
+        padding: 10px 14px;
+        color: #e2e8f0;
+      }
+      .hud-line { font-size: 28px; font-weight: 600; letter-spacing: 2px; white-space: nowrap; }
+
+      /* --- Beat 2: KPI stat cards — shrunk ~20%, moved to the lower third (de-UI) --- */
+      .stat-title {
+        position: absolute; left: 0; right: 0; top: 596px;
+        text-align: center;
+      }
+      .stat-title-inner {
+        display: inline-block;
+        font-size: 29px; font-weight: 600; letter-spacing: 8px;
+        color: #ffffff;
+        background: rgba(8, 15, 28, 0.85);
+        padding: 8px 22px;
+        border-radius: 999px;
+      }
+      .stat-card {
+        position: absolute; top: 672px; width: 450px;
+      }
+      .stat-card.left { left: 470px; }
+      .stat-card.right { right: 470px; }
+      .card-inner {
+        background: rgba(8, 15, 28, 0.85);
+        border: 1.5px solid rgba(245, 166, 35, 0.55);
+        border-radius: 16px;
+        padding: 22px 16px 20px;
+        text-align: center;
+      }
+      .card-inner .num {
+        font-size: 96px; font-weight: 800; line-height: 1;
+        color: #f5a623; font-variant-numeric: tabular-nums;
+      }
+      .card-inner .lbl {
+        font-size: 28px; font-weight: 600; letter-spacing: 6px;
+        color: #e2e8f0; margin-top: 6px;
+      }
+
+      /* --- Beat 3: kinetic title (motion-kit trackIn) --- */
+      .title-block {
+        position: absolute; left: 0; right: 0; top: 372px;
+        text-align: center;
+      }
+      /* Dark scrim behind the title so white text clears 3:1 contrast
+         against the bright 3D city (video-typography: darkened region).
+         The scrim is deliberately layered UNDER the text (z-index 0 vs 1). */
+      #title-scrim {
+        position: absolute; left: 240px; right: 240px; top: -30px; bottom: -30px;
+        background: radial-gradient(ellipse 70% 90% at 50% 50%,
+          rgba(4, 9, 18, 0.88) 0%, rgba(4, 9, 18, 0.6) 55%, rgba(4, 9, 18, 0) 100%);
+        z-index: 0;
+      }
+      #main-title, #subtitle, #tag, #divider { position: relative; z-index: 1; }
+      #main-title {
+        font-size: 96px; font-weight: 800; letter-spacing: 8px;
+        color: #ffffff; line-height: 1.05;
+      }
+      #divider {
+        width: 140px; height: 5px; background: #f5a623;
+        margin: 26px auto 0;
+      }
+      #subtitle {
+        font-size: 40px; font-weight: 400; color: #cbd5e1;
+        margin-top: 22px;
+      }
+      #tag {
+        display: inline-block; background: #f5a623; color: #0b1220;
+        font-size: 32px; font-weight: 800; letter-spacing: 4px;
+        padding: 10px 24px; border-radius: 999px; margin-top: 30px;
+      }
+
+      /* --- Square labels (v7): DOM, projected from their 3D anchor each
+         frame and clamped clear of every UI zone, so no label can ever be
+         occluded by UI or buildings. Positioned by JS (left/top set via
+         transform), never by the timeline. --- */
+      .sq-label {
+        position: absolute; left: 0; top: 0;
+        transform: translate(-50%, -50%);
+        background: rgba(4, 9, 18, 0.55);
+        border-radius: 12px; padding: 8px 16px 9px;
+        text-align: center; pointer-events: none;
+        opacity: 0; white-space: nowrap;
+      }
+      .sq-label .sq-name {
+        font-size: 26px; font-weight: 800; color: #ffffff;
+        letter-spacing: 1px; line-height: 1.1;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      }
+      .sq-label .sq-st {
+        font-size: 18px; font-weight: 700; color: #f5a623;
+        letter-spacing: 1px; line-height: 1.2; margin-top: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="10"
+      data-width="1920"
+      data-height="1080"
+      data-fps="30"
+    >
+      <canvas id="scene" class="clip" data-start="0" data-duration="10" data-track-index="0"></canvas>
+
+      <div id="overlay">
+        <div id="vignette"></div>
+        <!-- Simulation HUD: one small line (coordinates only) -->
+        <div id="hud" class="clip" data-start="0" data-duration="10" data-track-index="3">
+          <div id="hud-inner">
+            <div class="hud-line">MANHATTAN &middot; 40.7580&deg;N 73.9855&deg;W</div>
+          </div>
+        </div>
+
+        <!-- Beat 2 (3.0-6.0s): KPI count-up cards -->
+        <div id="stat-title" class="clip stat-title" data-start="3" data-duration="3" data-track-index="1">
+          <div id="stat-title-inner" class="stat-title-inner">THE 1811 PLAN</div>
+        </div>
+        <div id="card-avenues" class="clip stat-card left" data-start="3" data-duration="3" data-track-index="1">
+          <div class="card-inner">
+            <div class="num" id="num-avenues">0</div>
+            <div class="lbl">AVENUES</div>
+          </div>
+        </div>
+        <div id="card-streets" class="clip stat-card right" data-start="3" data-duration="3" data-track-index="1">
+          <div class="card-inner">
+            <div class="num" id="num-streets">0</div>
+            <div class="lbl">STREETS</div>
+          </div>
+        </div>
+
+        <!-- Beat 3 (6.0-10.0s): kinetic title -->
+        <div id="title-block" class="clip title-block" data-start="6" data-duration="4" data-track-index="2" data-layout-allow-occlusion>
+          <div id="title-scrim"></div>
+          <h1 id="main-title">THE URBAN GRID</h1>
+          <div id="divider"></div>
+          <div id="subtitle">How Cities Actually Work</div>
+          <div id="tag">EST. 1811 &middot; MANHATTAN</div>
+        </div>
+
+        <!-- Square labels (v7): DOM, projected from their 3D anchor each
+             frame by JS and clamped clear of every UI zone. Not timeline
+             clips — the JS positions them, so they are never occluded. -->
+        <div class="sq-label" id="sq-union"><div class="sq-name">UNION SQ</div><div class="sq-st">14TH ST</div></div>
+        <div class="sq-label" id="sq-madison"><div class="sq-name">MADISON SQ</div><div class="sq-st">23RD ST</div></div>
+        <div class="sq-label" id="sq-herald"><div class="sq-name">HERALD SQ</div><div class="sq-st">34TH ST</div></div>
+        <div class="sq-label" id="sq-times"><div class="sq-name">TIMES SQ</div><div class="sq-st">42ND ST</div></div>
+      </div>
+    </div>
+
+    <script>
+      // 10s skills-showcase demo for The Urban Grid (Hyperframes) — v6.
+      // Same adapter pattern as the proven city test: the scene is a pure
+      // function of timeline time t, drawn from the hf-seek event.
+      // No requestAnimationFrame, no timers, no Math.random (seeded
+      // mulberry32 only). No textures from files, no network: every texture
+      // is generated on a canvas at load, deterministically.
+      // Beat grid: 120 BPM -> 0.5s per beat; 10s = 20 beats.
+      //   Beat 1 (0-3s): grid rises, camera dolly-in, Broadway draws, pin drops.
+      //   Beat 2 (3-6s): KPI count-up 12 avenues / 155 streets.
+      //   Beat 3 (6-10s): kinetic title + subtitle + payoff tag.
+      //
+      // v6 = LOOK REBUILD from the independent aesthetic review
+      // (aesthetic-review-2026-12-10.md, verdict: Bos is right — v5 looked
+      // like a 3D diagram, not a real place: flat boxes + no shadows +
+      // no sky + no textures + no street-level detail). Applied in the
+      // review's recommended order:
+      //  Tier 1: (a) graph-paper ground killed — the ground is now a real
+      //    street texture (dark asphalt + concrete sidewalk strips + lane
+      //    dashes + crosswalks at the squares, fading into the night at
+      //    the edges); (b) a sky — gradient dome + stars + horizon
+      //    city-glow, never a flat black void; (c) shadows ON —
+      //    renderer.shadowMap PCFSoft, one shadow-casting DirectionalLight,
+      //    buildings cast / ground receives (render cost up — accepted);
+      //    (d) Broadway is a real road — dark asphalt strip with dashes
+      //    and sidewalk edges, amber as a thin center line + discrete
+      //    sodium halos, not one blown-out bar.
+      //  Tier 2: (e) window-texture stretch fixed — the facade texture
+      //    now repeats per building aspect ratio (repeat.x = width/4,
+      //    repeat.y = height/4, so one tile is a square 4x4 world units),
+      //    with floor lines every 4th row and ~25% dark floors, plus a
+      //    curtain-wall variant for glass towers (mullions + fake
+      //    reflection streaks); (f) archetypes broken up — flat slab
+      //    towers (curtain wall), low-rise masonry blocks with a pitched
+      //    roof + storefront band, and one landmark spire (Empire-State-
+      //    like, at -18,-18); roof colors vary (dark / brown / green
+      //    copper) with parapets; (g) roofs get a material — dark asphalt
+      //    noise texture + parapet rim + at least one rooftop element per
+      //    building; (h) reflections for glass — a generated cubemap envMap
+      //    (gradient sky + warm horizon + city-light specks) on glass and
+      //    curtain-wall materials, plus reflection streaks in the texture.
+      //  Tier 3: (i) cars that read as cars — body + dark-glass cabin +
+      //    roof + headlight/taillight dots + wheels + a headlight pool on
+      //    the road, ~1/3 lane wide; (j) streetlights — pole + arm + warm
+      //    head + light pool at regular intervals along Broadway, plus a
+      //    traffic light at each square; (k) pin replaced — ~50% smaller,
+      //    matte amber, mounted on a stem that lands on the ground ring;
+      //    (l) de-UI — KPI cards shrunk ~20% into the lower third, HUD
+      //    reduced to one small line, square labels smaller with no amber
+      //    border (soft dark scrim + text shadow).
+      //  Tier 4 (grade, last): blacks lifted (floor #0a0f1a, never pure
+      //    #000), a warm HemisphereLight to warm the shadows slightly,
+      //    and a subtle CSS vignette over the frame.
+      // KEPT from v5: the verified numbers (12 avenues / 155 streets),
+      // the Bos defect fixes (cars on roads only, buildings off roads,
+      // dense city — the true-distance Broadway exclusion), check 0 errors,
+      // 10.000s / 1920x1080 / 30fps.
+      // Glow: emissive windows + additive glow sprites. NO bloom
+      // post-processing pass: UnrealBloomPass is an ES-module
+      // (examples/jsm) and is not loadable in this UMD r149 setup
+      // without a module loader; emissive + sprites is the required
+      // minimum and it is what is used here.
+      //
+      // v7 = HARD PUSH on the 8 remaining v6 defects (Bos: "masih banyak
+      // cacat, agent lu kerjanya ga bener, coba di pecut"):
+      //  (1) Opening 0-0.5s: city rises FAST from frame 0 (pre-risen
+      //    +0.15s, 0.8s rise, 0.012/unit delay) and the opening camera is
+      //    lower + closer (CAM0 [-23,16,31]) so the frame is city, not
+      //    empty ground. Pin drops IMMEDIATELY (0-0.6s, from y=8) — no
+      //    2.2s floating-balloon phase; ring pulses follow the landing.
+      //  (2) Flat boxes: stronger setbacks (0.72 -> 0.62) + a real cornice
+      //    ledge slab at every setback joint (casts a shadow line).
+      //  (3) Flat windows: recessed reveal (thick dark border + inner
+      //    shadow), a mullion cross splitting each lit window into 4
+      //    panes (diffuse + emissive), per-floor brightness variation.
+      //  (4) Fake bloom: tighter per-window emissive halo + a large soft
+      //    amber halo around the pin + cool crown halos on tall glass
+      //    towers + stronger streetlight halos.
+      //  (5) Oversized near windows: finer facade grain (14/16/18 cols
+      //    per tile), smaller window units (0.42/0.38), lower emissive
+      //    intensity, and the Beat 2 macro camera pulled back slightly.
+      //  (6) Madison label: converted to a DOM label (see below) —
+      //    projected from its 3D anchor every frame and clamped clear of
+      //    the stat-title / KPI cards / title block, so it can never sit
+      //    behind a card (4-6s) or a tower (8s) again. v7-pre showed the
+      //    3D-sprite raise (y=10) only moved the collision to the
+      //    stat-title pill and the title block.
+      //  (7) Herald label: same DOM treatment (moved west lx -2.5, clear
+      //    of the pin line) — fully readable at every second.
+      //  (8) Crosswalks: alpha 0.32 -> 0.16, bars 0.30 -> 0.18 wide,
+      //    1.8 -> 1.5 tall, wider gaps — road markings, not white slabs.
+      const DURATION = 10;
+
+      // Motion-kit curves (plain cubic-bezier functions of progress 0->1).
+      const E_LAND = MotionKit.curve("kit.land");       // arrives at speed, long settle
+      const E_HEAVY = MotionKit.curve("kit.heavy");     // slow push-off, decisive arrival
+      const E_DRIFT = MotionKit.curve("kit.drift");     // continuous camera breath
+      const E_STD = MotionKit.curve("m3.standard");     // standard ease (fades)
+
+      function mulberry32(seed) {
+        return function () {
+          let t = (seed += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+      function hexA(hex, a) {
+        const n = parseInt(hex.slice(1), 16);
+        return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+      }
+      // Dim a hex color by factor f (0..1) — per-floor brightness variation.
+      function dimHex(hex, f) {
+        const n = parseInt(hex.slice(1), 16);
+        const r = Math.round(((n >> 16) & 255) * f);
+        const g = Math.round(((n >> 8) & 255) * f);
+        const b = Math.round((n & 255) * f);
+        return "rgb(" + r + "," + g + "," + b + ")";
+      }
+
+      /* ---------------- Facade textures (canvas, seeded) ---------------- */
+      // One diffuse canvas + one emissive canvas per (type x variant).
+      // Cells are SQUARE in the canvas (cols == rows), and the material
+      // repeats (width/4, height/4) so one tile is a square 4x4 world
+      // units — windows stay square in world units (v5 stretched them
+      // vertically because repeat.x was always 1). Floor lines every 4th
+      // row + ~25% fully-dark floors give floor rhythm. The emissive
+      // base is #0a0f1a (lifted black, never pure #000 — Tier 4 grade).
+      function makeFacadeTextures(type, seed) {
+        const S = 256;
+        const mapC = document.createElement("canvas"); mapC.width = S; mapC.height = S;
+        const emiC = document.createElement("canvas"); emiC.width = S; emiC.height = S;
+        const m = mapC.getContext("2d"), e = emiC.getContext("2d");
+        const r = mulberry32(seed);
+        const isGlass = type === "glass";
+        const isCurtain = type === "curtain";
+        // v7: finer grain — smaller windows so they read at realistic
+        // scale on the near towers (v6 windows were oversized glowing
+        // rectangles at the Beat 2 macro camera).
+        const cols = isCurtain ? 18 : isGlass ? 16 : 14;
+        const rows = cols;
+        if (isCurtain) {
+          m.fillStyle = "#0d1826"; m.fillRect(0, 0, S, S);
+          // strong vertical mullions (glass curtain wall)
+          m.fillStyle = "rgba(255,255,255,0.10)";
+          for (let x = 0; x < S; x += 8) m.fillRect(x, 0, 1, S);
+          // faint horizontal spandrels
+          m.fillStyle = "rgba(0,0,0,0.35)";
+          for (let y = 0; y < S; y += S / rows) m.fillRect(0, y, S, 2);
+        } else if (isGlass) {
+          m.fillStyle = "#0e1a2a"; m.fillRect(0, 0, S, S);
+          // faint vertical mullions (glass curtain wall)
+          m.fillStyle = "rgba(255,255,255,0.05)";
+          for (let x = 0; x < S; x += 16) m.fillRect(x, 0, 1, S);
+        } else {
+          m.fillStyle = "#1a1512"; m.fillRect(0, 0, S, S);
+          // subtle brick noise so the masonry is not a flat fill
+          for (let i = 0; i < 500; i++) {
+            m.fillStyle = "rgba(" + (110 + (r() * 50 | 0)) + "," + (85 + (r() * 35 | 0)) + "," + (60 + (r() * 25 | 0)) + ",0.09)";
+            m.fillRect(r() * S, r() * S, 3, 2);
+          }
+        }
+        e.fillStyle = "#0a0f1a"; e.fillRect(0, 0, S, S);
+        const cw = S / cols, ch = S / rows;
+        // v7: smaller window units (more dark wall between them) so the
+        // near towers stop reading as oversized glowing rectangles.
+        const ww = cw * 0.42, wh = ch * 0.38;
+        const litP = isCurtain ? 0.6 : isGlass ? 0.55 : 0.4;
+        // dark floors: ~25% of rows are fully dark (floor rhythm)
+        const darkRow = [];
+        // v7: per-floor brightness — some floors burn dimmer than others,
+        // so the facade is not one flat brightness.
+        const rowBright = [];
+        for (let row = 0; row < rows; row++) {
+          darkRow.push(r() < 0.25);
+          const pb = r();
+          rowBright.push(pb < 0.25 ? 0.6 : pb < 0.55 ? 0.8 : 1.0);
+        }
+        for (let row = 0; row < rows; row++) {
+          // floor line every 4th row boundary (dark spandrel band)
+          if (row > 0 && row % 4 === 0) {
+            m.fillStyle = "rgba(0,0,0,0.45)";
+            m.fillRect(0, row * ch - 2, S, 3);
+          }
+          for (let col = 0; col < cols; col++) {
+            const x = col * cw + (cw - ww) / 2, y = row * ch + (ch - wh) / 2;
+            // v7: recessed window reveal — a thick dark border (the reveal)
+            // + a 1px inner shadow on the top/left so the glass reads as
+            // set back into the wall, not painted on it.
+            m.fillStyle = "#05070a"; m.fillRect(x - 2, y - 2, ww + 4, wh + 4);
+            m.fillStyle = "rgba(0,0,0,0.55)"; m.fillRect(x - 1, y - 1, ww + 2, 1);
+            m.fillStyle = "rgba(0,0,0,0.55)"; m.fillRect(x - 1, y - 1, 1, wh + 2);
+            if (darkRow[row] || r() >= litP) {
+              m.fillStyle = "#0a0f1a"; m.fillRect(x, y, ww, wh);
+              continue;
+            }
+            // Varied palette, weighted by building type (real Manhattan):
+            // glass/curtain towers: mostly cool white + blue, some warm.
+            // masonry: mostly warm yellow, some cool white, rare blue.
+            const p = r();
+            let base;
+            if (isCurtain) base = p < 0.50 ? "#e8f0ff" : p < 0.85 ? "#7fb2ff" : "#ffd27a";
+            else if (isGlass) base = p < 0.40 ? "#e8f0ff" : p < 0.75 ? "#7fb2ff" : "#ffd27a";
+            else base = p < 0.65 ? "#ffb347" : p < 0.90 ? "#ffd27a" : p < 0.97 ? "#e8f0ff" : "#7fb2ff";
+            const color = dimHex(base, rowBright[row]);
+            m.fillStyle = color; m.fillRect(x, y, ww, wh);
+            // v7: mullion cross — a dark vertical + horizontal bar splitting
+            // each lit window into 4 panes (reads as real window depth).
+            m.fillStyle = "rgba(5,7,10,0.85)";
+            m.fillRect(x + ww / 2 - 0.75, y, 1.5, wh);
+            m.fillRect(x, y + wh / 2 - 0.75, ww, 1.5);
+            // v7: tighter emissive halo (was ww*1.5 @ 0.5 alpha — that is
+            // what made windows bleed into big glowing rectangles). Now a
+            // small soft halo, so the light reads as glow, not a flat slab.
+            const cx = x + ww / 2, cy = y + wh / 2, R = ww * 0.9;
+            const g = e.createRadialGradient(cx, cy, 1, cx, cy, R);
+            g.addColorStop(0, hexA(base, 0.35));
+            g.addColorStop(1, hexA(base, 0));
+            e.fillStyle = g; e.fillRect(cx - R, cy - R, R * 2, R * 2);
+            e.fillStyle = color; e.fillRect(x, y, ww, wh);
+            // mullion cross in the emissive map too, so the lit window
+            // stays split into panes when it glows.
+            e.fillStyle = "#0a0f1a";
+            e.fillRect(x + ww / 2 - 0.75, y, 1.5, wh);
+            e.fillRect(x, y + wh / 2 - 0.75, ww, 1.5);
+          }
+        }
+        // curtain-wall fake reflection streaks (vertical, slightly diagonal)
+        if (isCurtain) {
+          for (let s = 0; s < 3; s++) {
+            const sx = 20 + r() * (S - 60);
+            const grad = m.createLinearGradient(sx, 0, sx + 26, 0);
+            grad.addColorStop(0, "rgba(190,215,255,0)");
+            grad.addColorStop(0.5, "rgba(190,215,255,0.16)");
+            grad.addColorStop(1, "rgba(190,215,255,0)");
+            m.fillStyle = grad;
+            m.beginPath();
+            m.moveTo(sx, 0); m.lineTo(sx + 26, 0); m.lineTo(sx + 10, S); m.lineTo(sx - 16, S);
+            m.closePath(); m.fill();
+          }
+        }
+        return { mapC, emiC };
+      }
+
+      // Storefront band texture (low-rise ground floor): warm lit shop
+      // windows + a thin amber sign band. One shared material.
+      function makeStorefrontTexture() {
+        const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+        const x = c.getContext("2d");
+        const r = mulberry32(5150);
+        x.fillStyle = "#14100c"; x.fillRect(0, 0, 256, 64);
+        for (let i = 0; i < 4; i++) {
+          const wx = 8 + i * 58, ww = 44;
+          const col = r() < 0.7 ? "#ffb347" : "#ffd27a";
+          x.fillStyle = col; x.fillRect(wx, 14, ww, 36);
+          x.fillStyle = "rgba(0,0,0,0.35)";
+          x.fillRect(wx + ww / 2 - 1, 14, 2, 36);
+        }
+        // door (dark, right end)
+        x.fillStyle = "#0a0f1a"; x.fillRect(232, 14, 18, 50);
+        // sign band (thin amber strip at the top)
+        x.fillStyle = "rgba(245,166,35,0.85)"; x.fillRect(0, 4, 256, 5);
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      // Roof texture: grayscale asphalt noise; the material color tints it
+      // (dark / brown / green copper). One shared texture, three materials.
+      function makeRoofTexture() {
+        const S = 128;
+        const c = document.createElement("canvas"); c.width = S; c.height = S;
+        const x = c.getContext("2d");
+        const r = mulberry32(77);
+        x.fillStyle = "#7a7f85"; x.fillRect(0, 0, S, S);
+        for (let i = 0; i < 1200; i++) {
+          const v = 90 + (r() * 80 | 0);
+          x.fillStyle = "rgba(" + v + "," + v + "," + (v + 6) + "," + (0.25 + r() * 0.3) + ")";
+          x.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2);
+        }
+        for (let i = 0; i < 8; i++) {
+          x.strokeStyle = "rgba(40,42,48,0.5)";
+          x.beginPath();
+          let px = r() * S, py = r() * S;
+          x.moveTo(px, py);
+          for (let j = 0; j < 3; j++) { px += (r() - 0.5) * 30; py += (r() - 0.5) * 30; x.lineTo(px, py); }
+          x.stroke();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      // Ground street texture: dark asphalt + concrete sidewalk strips +
+      // lane dashes + crosswalks at the squares, fading into the night at
+      // the plane edges. The plane is 120x120, canvas 2048 -> 1 unit =
+      // 2048/120 px. Canvas top = world z=-60, canvas left = world x=-60.
+      function makeGroundTexture() {
+        const S = 2048;
+        const c = document.createElement("canvas"); c.width = S; c.height = S;
+        const x = c.getContext("2d");
+        const r = mulberry32(20240);
+        const U = S / 120;
+        const X = function (wx) { return (wx + 60) * U; };
+        const Z = function (wz) { return (wz + 60) * U; };
+        // asphalt base (lifted black, never pure #000) — kept dark on
+        // purpose: v6 round 1 read as a bright graph-paper grid because
+        // the sidewalk strips were too wide and too light.
+        x.fillStyle = "#0b0e13"; x.fillRect(0, 0, S, S);
+        for (let i = 0; i < 6000; i++) {
+          const v = 10 + (r() * 16 | 0);
+          x.fillStyle = "rgba(" + v + "," + (v + 3) + "," + (v + 9) + "," + (0.2 + r() * 0.25) + ")";
+          x.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2);
+        }
+        // sidewalks: concrete strips flanking each street centerline
+        x.fillStyle = "#1e2229";
+        for (let i = -6; i <= 6; i++) {
+          const gx = X(i * 4);
+          x.fillRect(gx - 1.05 * U, Z(-40), 0.6 * U, 80 * U);
+          x.fillRect(gx + 0.45 * U, Z(-40), 0.6 * U, 80 * U);
+        }
+        for (let j = -10; j <= 10; j++) {
+          const gz = Z(j * 4);
+          x.fillRect(X(-24), gz - 1.05 * U, 48 * U, 0.6 * U);
+          x.fillRect(X(-24), gz + 0.45 * U, 48 * U, 0.6 * U);
+        }
+        // lane dashes along each street centerline (warm white, night)
+        x.fillStyle = "rgba(216,201,168,0.35)";
+        for (let i = -6; i <= 6; i++) {
+          const gx = X(i * 4);
+          for (let z = -40; z < 40; z += 1.6) {
+            x.fillRect(gx - 0.045 * U, Z(z), 0.09 * U, 0.7 * U);
+          }
+        }
+        for (let j = -10; j <= 10; j++) {
+          const gz = Z(j * 4);
+          for (let xx = -24; xx < 24; xx += 1.6) {
+            x.fillRect(X(xx), gz - 0.045 * U, 0.7 * U, 0.09 * U);
+          }
+        }
+        // v7: crosswalks toned DOWN — they read as bright white blocks at
+        // the opening in v6. Thinner bars, wider gaps, much dimmer, so
+        // they read as road markings, not white slabs.
+        x.fillStyle = "rgba(230,230,230,0.16)";
+        for (let k = 0; k < SQUARES.length; k++) {
+          const sq = SQUARES[k];
+          const gz = Math.round(sq.z / 4) * 4;
+          const cx0 = sq.x - 1.3;
+          for (let b = 0; b < 6; b++) {
+            x.fillRect(X(cx0 + b * 0.46), Z(gz - 0.75), 0.18 * U, 1.5 * U);
+          }
+        }
+        // edge fade: the ground dissolves into the night beyond the city
+        const g = x.createRadialGradient(S / 2, S / 2, S * 0.40, S / 2, S / 2, S * 0.70);
+        g.addColorStop(0, "rgba(5,7,10,0)");
+        g.addColorStop(1, "rgba(5,7,10,0.85)");
+        x.fillStyle = g; x.fillRect(0, 0, S, S);
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        t.anisotropy = 4;
+        return t;
+      }
+
+      // Broadway road texture: dark asphalt + concrete sidewalk edges +
+      // a dashed amber center line. One tile covers 12 world units.
+      function makeBroadwayTexture(len) {
+        const c = document.createElement("canvas"); c.width = 1024; c.height = 128;
+        const x = c.getContext("2d");
+        const r = mulberry32(340);
+        x.fillStyle = "#0c1015"; x.fillRect(0, 0, 1024, 128);
+        for (let i = 0; i < 1500; i++) {
+          const v = 12 + (r() * 16 | 0);
+          x.fillStyle = "rgba(" + v + "," + (v + 3) + "," + (v + 9) + "," + (0.2 + r() * 0.25) + ")";
+          x.fillRect(r() * 1024, r() * 128, 1 + r() * 2, 1 + r() * 2);
+        }
+        // sidewalk edges (concrete strips, top/bottom)
+        x.fillStyle = "#1f232a";
+        x.fillRect(0, 0, 1024, 16);
+        x.fillRect(0, 112, 1024, 16);
+        // center dashed amber line
+        x.fillStyle = "rgba(245,166,35,0.65)";
+        for (let px = 0; px < 1024; px += 96) {
+          x.fillRect(px, 61, 48, 6);
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+        t.repeat.set(len / 12, 1);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      // Radial halo texture (shared by streetlight halos, light pools,
+      // horizon glow, and vehicle headlight pools).
+      function makeHaloTexture(color) {
+        const c = document.createElement("canvas"); c.width = c.height = 128;
+        const x = c.getContext("2d");
+        const g = x.createRadialGradient(64, 64, 2, 64, 64, 64);
+        g.addColorStop(0, hexA(color, 1));
+        g.addColorStop(0.25, hexA(color, 0.55));
+        g.addColorStop(1, hexA(color, 0));
+        x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+        return new THREE.CanvasTexture(c);
+      }
+
+      /* ---------------- Real geography: squares + pin ---------------- */
+      // The four squares where Broadway crosses the grid, south to north,
+      // at the real major cross streets (verified: 14th, 23rd, 34th, 42nd).
+      // Positions are where Broadway meets those cross-street grid lines.
+      const SQUARES = [
+        { name: "UNION SQ", street: "14TH ST", x: -19.8, z: 28, lx: 0, lz: 0, ly: 7.0 },
+        // v7: Madison label anchor (ly 7.0) — the DOM clamp keeps it
+        // clear of the stat-title / KPI cards / title block at every
+        // second, so no fixed height is needed.
+        { name: "MADISON SQ", street: "23RD ST", x: -11.3, z: 16, lx: 1.5, lz: -2.5, ly: 7.0 },
+        // v7: Herald label moved WEST (lx -2.5) so it never sits behind
+        // the pin's vertical line (v6 showed only "HE" at 4-6s).
+        { name: "HERALD SQ", street: "34TH ST", x: 0, z: 0, lx: -2.5, lz: 0, ly: 7.0 },
+        // Times Sq label is offset east so the dropping pin does not sit on top of it.
+        { name: "TIMES SQ", street: "42ND ST", x: 5.7, z: -8, lx: 3.2, lz: 0, ly: 7.0 },
+      ];
+      const PIN_POS = { x: 5.7, z: -8 }; // pin drops on Times Square
+
+      /* ---------------- 3D scene (three r149, vendored) ---------------- */
+      const canvas = document.getElementById("scene");
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(1);
+      renderer.setSize(1920, 1080, false);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.0;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      // Shadows ON (Tier 1c): PCFSoft, one shadow-casting key light.
+      // Render cost goes up — accepted, not skipped for speed.
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0d1526);
+      // Haze: fog starts closer so the far skyline fades into the night.
+      scene.fog = new THREE.Fog(0x0d1526, 40, 100);
+      const camera = new THREE.PerspectiveCamera(45, 1920 / 1080, 0.1, 300);
+
+      // Night lighting: cool moon key (casts shadows) + warm street fill
+      // + low ambient + a warm hemisphere that lifts/warms the shadows.
+      const moon = new THREE.DirectionalLight(0xbfd4ff, 1.25);
+      moon.position.set(-20, 30, 10);
+      moon.castShadow = true;
+      moon.shadow.mapSize.set(1024, 1024);
+      moon.shadow.camera.left = -50; moon.shadow.camera.right = 50;
+      moon.shadow.camera.top = 50; moon.shadow.camera.bottom = -50;
+      moon.shadow.camera.near = 1; moon.shadow.camera.far = 120;
+      moon.shadow.bias = -0.0002; moon.shadow.normalBias = 0.6;
+      scene.add(moon);
+      const warm = new THREE.DirectionalLight(0xffc46b, 0.6);
+      warm.position.set(15, 8, -12);
+      scene.add(warm);
+      scene.add(new THREE.AmbientLight(0xffffff, 0.20));
+      scene.add(new THREE.HemisphereLight(0x1a2438, 0x2a1f14, 0.25));
+
+      // Sky (Tier 1b): gradient dome + stars + horizon city-glow.
+      // Never a flat black void. The dome is fog-free and renders first.
+      function makeSkyTexture() {
+        const c = document.createElement("canvas"); c.width = 512; c.height = 256;
+        const x = c.getContext("2d");
+        const g = x.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0.00, "#05070f");
+        g.addColorStop(0.30, "#0a1226");
+        g.addColorStop(0.45, "#141d33");
+        g.addColorStop(0.50, "#3a2a18");
+        g.addColorStop(0.55, "#141d33");
+        g.addColorStop(0.70, "#0a0f1a");
+        g.addColorStop(1.00, "#05070a");
+        x.fillStyle = g; x.fillRect(0, 0, 512, 256);
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+      const sky = new THREE.Mesh(
+        new THREE.SphereGeometry(160, 32, 16),
+        new THREE.MeshBasicMaterial({ map: makeSkyTexture(), side: THREE.BackSide, fog: false, depthWrite: false }),
+      );
+      sky.renderOrder = -1;
+      scene.add(sky);
+      const starGeo = new THREE.BufferGeometry();
+      const starPts = [];
+      const sr = mulberry32(2026);
+      for (let i = 0; i < 260; i++) {
+        const a = sr() * Math.PI * 2;
+        const sy = 25 + sr() * 120;
+        const rr = Math.sqrt(Math.max(150 * 150 - sy * sy, 100));
+        starPts.push(Math.cos(a) * rr, sy, Math.sin(a) * rr);
+      }
+      starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPts, 3));
+      const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
+        color: 0xdfe8ff, size: 1.6, sizeAttenuation: false,
+        transparent: true, opacity: 0.7, fog: false, depthWrite: false,
+      }));
+      stars.renderOrder = -1;
+      scene.add(stars);
+      const horizonGlowMat = new THREE.SpriteMaterial({
+        map: makeHaloTexture("#f5a623"), transparent: true, opacity: 0.10,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+      });
+      const horizonGlows = [[-70, 6, -75, 70, 14], [70, 5, -70, 70, 14], [-75, 5, 70, 70, 14], [75, 6, 75, 70, 14]];
+      for (let i = 0; i < horizonGlows.length; i++) {
+        const hg = horizonGlows[i];
+        const sp = new THREE.Sprite(horizonGlowMat);
+        sp.position.set(hg[0], hg[1], hg[2]);
+        sp.scale.set(hg[3], hg[4], 1);
+        sp.renderOrder = -1;
+        scene.add(sp);
+      }
+
+      // Environment map for glass (Tier 2h): a small generated cubemap —
+      // gradient sky + warm horizon + city-light specks. Glass finally has
+      // something to reflect instead of reading as black plastic.
+      function makeEnvMap() {
+        const faces = [];
+        for (let f = 0; f < 6; f++) {
+          const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+          const x = c.getContext("2d");
+          const g = x.createLinearGradient(0, 0, 0, 128);
+          if (f === 2) { // +y (up): sky
+            g.addColorStop(0, "#16233d"); g.addColorStop(1, "#0a1226");
+          } else if (f === 3) { // -y (down): dark ground
+            g.addColorStop(0, "#05070a"); g.addColorStop(1, "#05070a");
+          } else {
+            g.addColorStop(0, "#0a1226");
+            g.addColorStop(0.45, "#141d33");
+            g.addColorStop(0.50, "#3a2a18");
+            g.addColorStop(0.55, "#141d33");
+            g.addColorStop(1, "#0a0f1a");
+          }
+          x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+          if (f !== 2 && f !== 3) {
+            const rr = mulberry32(100 + f);
+            for (let i = 0; i < 14; i++) {
+              x.fillStyle = "rgba(255,190,90," + (0.25 + rr() * 0.4) + ")";
+              x.fillRect(rr() * 128, 58 + rr() * 14, 2, 2);
+            }
+          }
+          faces.push(c);
+        }
+        const tex = new THREE.CubeTexture(faces);
+        tex.needsUpdate = true;
+        return tex;
+      }
+      const envMap = makeEnvMap();
+
+      // Facade materials, keyed by (type x variant x height band x width
+      // bucket). repeat = (width/4, height/4) so one tile is a square 4x4
+      // world units — windows stay square (v5 stretched them vertically).
+      const facades = {
+        glassA: makeFacadeTextures("glass", 4242),
+        glassB: makeFacadeTextures("glass", 4243),
+        masonryA: makeFacadeTextures("masonry", 777),
+        masonryB: makeFacadeTextures("masonry", 778),
+        curtainA: makeFacadeTextures("curtain", 9090),
+        curtainB: makeFacadeTextures("curtain", 9091),
+      };
+      function bandH(h) { return h < 3 ? 2 : h < 7 ? 4.5 : 9; }
+      const facadeMats = {};
+      function facadeMat(type, variant, h, w) {
+        const b = bandH(h);
+        const wb = w < 3.0 ? 2.7 : 3.3;
+        const key = type + variant + "|" + b + "|" + wb;
+        if (!facadeMats[key]) {
+          const f = facades[type + variant];
+          const map = new THREE.CanvasTexture(f.mapC);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          map.repeat.set(wb / 4, Math.max(0.5, b / 4));
+          map.encoding = THREE.sRGBEncoding;
+          map.anisotropy = 4;
+          const emi = new THREE.CanvasTexture(f.emiC);
+          emi.wrapS = emi.wrapT = THREE.RepeatWrapping;
+          emi.repeat.copy(map.repeat);
+          emi.encoding = THREE.sRGBEncoding;
+          const isGlass = type === "glass" || type === "curtain";
+          // v7: emissive pulled back slightly (was 1.1/1.1/1.0) — v6
+          // windows blew out to flat white rectangles at the macro camera.
+          const mat = new THREE.MeshStandardMaterial({
+            map: map, emissiveMap: emi, emissive: 0xffffff,
+            emissiveIntensity: type === "curtain" ? 0.95 : isGlass ? 0.9 : 0.85,
+            roughness: type === "curtain" ? 0.35 : isGlass ? 0.4 : 0.95,
+            metalness: type === "curtain" ? 0.25 : isGlass ? 0.2 : 0.0,
+          });
+          if (isGlass) { mat.envMap = envMap; mat.envMapIntensity = type === "curtain" ? 0.7 : 0.6; }
+          facadeMats[key] = mat;
+        }
+        return facadeMats[key];
+      }
+      // Roof materials: dark asphalt noise tinted dark / brown / green copper.
+      const roofTex = makeRoofTexture();
+      const roofMats = [0x1e232a, 0x33291d, 0x1c2a22].map(function (c) {
+        return new THREE.MeshStandardMaterial({ color: c, map: roofTex, roughness: 0.95, metalness: 0 });
+      });
+      const bottomMat = new THREE.MeshStandardMaterial({ color: 0x0a0f1a, roughness: 1, metalness: 0 });
+
+      // Ground plane: the real street texture (Tier 1a). Receives shadows.
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(120, 120),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, map: makeGroundTexture(), roughness: 0.95, metalness: 0 }),
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Broadway diagonal: a real road, not a laser bar (Tier 1d).
+      // The road strip fades in with the draw; the amber center line is
+      // thin (0.25) and the glow is narrow and dim.
+      const DIAG_LEN = Math.hypot(48, 68);
+      const DIAG_ANGLE = Math.atan2(68, 48);
+      const ribbonGroup = new THREE.Group();
+      ribbonGroup.position.set(-24, 0.05, 34);
+      ribbonGroup.rotation.y = DIAG_ANGLE;
+      const roadMat = new THREE.MeshStandardMaterial({
+        map: makeBroadwayTexture(DIAG_LEN), roughness: 0.9, metalness: 0,
+        transparent: true, opacity: 0, depthWrite: false,
+      });
+      const roadGeo = new THREE.PlaneGeometry(DIAG_LEN, 4);
+      roadGeo.rotateX(-Math.PI / 2);
+      roadGeo.translate(DIAG_LEN / 2, 0, 0);
+      const road = new THREE.Mesh(roadGeo, roadMat);
+      road.position.y = -0.02;
+      road.receiveShadow = true;
+      road.renderOrder = 1;
+      ribbonGroup.add(road);
+      const ribbonGeo = new THREE.PlaneGeometry(DIAG_LEN, 0.25);
+      ribbonGeo.rotateX(-Math.PI / 2);
+      ribbonGeo.translate(DIAG_LEN / 2, 0, 0);
+      const ribbon = new THREE.Mesh(
+        ribbonGeo,
+        new THREE.MeshBasicMaterial({ color: 0xf5a623, transparent: true, opacity: 0.6 }),
+      );
+      ribbon.renderOrder = 2;
+      ribbonGroup.add(ribbon);
+      const glowRibbonGeo = new THREE.PlaneGeometry(DIAG_LEN, 0.8);
+      glowRibbonGeo.rotateX(-Math.PI / 2);
+      glowRibbonGeo.translate(DIAG_LEN / 2, 0, 0);
+      const glowRibbonMat = new THREE.MeshBasicMaterial({
+        color: 0xf5a623, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const glowRibbon = new THREE.Mesh(glowRibbonGeo, glowRibbonMat);
+      glowRibbon.visible = false;
+      glowRibbon.renderOrder = 3;
+      ribbonGroup.add(glowRibbon);
+      ribbonGroup.visible = false;
+      scene.add(ribbonGroup);
+      const diagPts = [];
+      for (let i = 0; i <= 48; i++) {
+        diagPts.push(new THREE.Vector3(-24 + 48 * (i / 48), 0.07, 34 - 68 * (i / 48)));
+      }
+      const diagGeo = new THREE.BufferGeometry().setFromPoints(diagPts);
+      const diagLine = new THREE.Line(
+        diagGeo,
+        new THREE.LineBasicMaterial({ color: 0xf5a623, transparent: true, opacity: 0.95 }),
+      );
+      diagGeo.setDrawRange(0, 0);
+      scene.add(diagLine);
+
+      // Streetlights + traffic lights (Tier 3j): real poles along Broadway.
+      // Poles appear once the road is drawn; heads/halos/pools fade in
+      // with the draw. One shared halo/pool material per group.
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.5, metalness: 0.7 });
+      const headMat = new THREE.MeshStandardMaterial({ color: 0x201a10, emissive: 0xffb347, emissiveIntensity: 0 });
+      const haloTex = makeHaloTexture("#ffb347");
+      const haloMat = new THREE.SpriteMaterial({
+        map: haloTex, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const streetPoolMat = new THREE.MeshBasicMaterial({
+        map: haloTex, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      // v7: fake bloom — shared crown-halo material for tall glass towers
+      // (cool white, so the skyline glows instead of ending in hard edges).
+      const crownHaloMat = new THREE.SpriteMaterial({
+        map: makeHaloTexture("#bfd4ff"), transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const streetlightGroup = new THREE.Group();
+      streetlightGroup.visible = false;
+      scene.add(streetlightGroup);
+      const PERP = { x: 0.819, z: 0.578 }; // perpendicular to Broadway
+      const poleGeo = new THREE.CylinderGeometry(0.05, 0.07, 2.4, 8);
+      const armGeo = new THREE.BoxGeometry(1.6, 0.08, 0.08);
+      const headGeo = new THREE.BoxGeometry(0.24, 0.12, 0.16);
+      const poolGeo = new THREE.PlaneGeometry(2.4, 2.4);
+      for (let i = 0; i < 14; i++) {
+        const f = i / 13;
+        const bx = -24 + 48 * f, bz = 34 - 68 * f;
+        const px = bx + PERP.x * 1.6, pz = bz + PERP.z * 1.6;
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(px, 1.2, pz); pole.castShadow = true;
+        streetlightGroup.add(pole);
+        const arm = new THREE.Mesh(armGeo, poleMat);
+        arm.position.set(px - PERP.x * 0.8, 2.4, pz - PERP.z * 0.8);
+        arm.rotation.y = -0.615;
+        streetlightGroup.add(arm);
+        const head = new THREE.Mesh(headGeo, headMat);
+        head.position.set(px - PERP.x * 1.6, 2.38, pz - PERP.z * 1.6);
+        streetlightGroup.add(head);
+        const halo = new THREE.Sprite(haloMat);
+        halo.position.set(px - PERP.x * 1.6, 2.35, pz - PERP.z * 1.6);
+        halo.scale.set(1.8, 1.8, 1);
+        streetlightGroup.add(halo);
+        const pool = new THREE.Mesh(poolGeo, streetPoolMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(px - PERP.x * 1.6, 0.06, pz - PERP.z * 1.6);
+        streetlightGroup.add(pool);
+      }
+      // Traffic lights at the four squares (one per intersection).
+      const tlBoxMat = new THREE.MeshStandardMaterial({ color: 0x11141a, roughness: 0.6, metalness: 0.4 });
+      const tlGreenMat = new THREE.MeshStandardMaterial({ color: 0x061208, emissive: 0x22c55e, emissiveIntensity: 2 });
+      const tlRedMat = new THREE.MeshStandardMaterial({ color: 0x120606, emissive: 0xef4444, emissiveIntensity: 2 });
+      const tlDimMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.8, metalness: 0 });
+      const tlDotGeo = new THREE.SphereGeometry(0.06, 8, 8);
+      for (let i = 0; i < SQUARES.length; i++) {
+        const sq = SQUARES[i];
+        const tx = sq.x + 1.8, tz = sq.z + 1.8;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.0, 8), poleMat);
+        pole.position.set(tx, 1.0, tz);
+        streetlightGroup.add(pole);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.55, 0.28), tlBoxMat);
+        box.position.set(tx, 2.1, tz);
+        streetlightGroup.add(box);
+        const greenLit = i % 2 === 0;
+        const dotTop = new THREE.Mesh(tlDotGeo, greenLit ? tlDimMat : tlRedMat);
+        dotTop.position.set(tx, 2.25, tz + 0.15);
+        streetlightGroup.add(dotTop);
+        const dotBot = new THREE.Mesh(tlDotGeo, greenLit ? tlGreenMat : tlDimMat);
+        dotBot.position.set(tx, 2.0, tz + 0.15);
+        streetlightGroup.add(dotBot);
+      }
+
+      // v7: square labels are DOM, not 3D sprites. A 3D sprite can always
+      // be occluded (by a tower via depth, or by a DOM card on top of the
+      // canvas). DOM labels are always on top of the canvas, and the JS
+      // projects each square's 3D anchor to screen space every frame and
+      // clamps the position clear of every UI zone — so no label can ever
+      // be occluded by UI or buildings. The anchor height (ly) keeps the
+      // label near its square; the clamp only nudges it out of UI zones.
+      const sqLabelEls = [];
+      const sqLabelIds = ["sq-union", "sq-madison", "sq-herald", "sq-times"];
+      for (let i = 0; i < SQUARES.length; i++) {
+        sqLabelEls.push(document.getElementById(sqLabelIds[i]));
+      }
+      // UI zones to keep labels clear of (screen px, 1920x1080).
+      // Beat 2: stat-title pill + two KPI cards. Beat 3: the title block.
+      // Always: the HUD (bottom-left) and the frame edge.
+      function uiZones(t) {
+        const z = [{ x0: 40, y0: 975, x1: 710, y1: 1035 }]; // HUD
+        if (t >= 3 && t < 6) {
+          z.push({ x0: 700, y0: 590, x1: 1220, y1: 665 }); // stat-title
+          z.push({ x0: 460, y0: 665, x1: 930, y1: 905 }); // KPI left
+          z.push({ x0: 990, y0: 665, x1: 1460, y1: 905 }); // KPI right
+        } else if (t >= 6) {
+          z.push({ x0: 230, y0: 335, x1: 1690, y1: 705 }); // title block
+        }
+        return z;
+      }
+      function clampLabel(x, y, t, placed) {
+        // Keep the label inside the frame (with margin for its half-size).
+        x = clamp(x, 110, 1810);
+        y = clamp(y, 45, 1035);
+        // Zones to avoid: UI zones + already-placed labels (as zones).
+        const zones = uiZones(t).slice();
+        for (let i = 0; i < placed.length; i++) {
+          const p = placed[i];
+          zones.push({ x0: p.x0, y0: p.y0, x1: p.x1, y1: p.y1 });
+        }
+        // Beat-aware push: Beats 1-2 push UP (sky is free above the
+        // stat-title / KPI cards). Beat 3 pushes DOWN (the title block is
+        // up top; the lower band is free once the KPI cards exit).
+        const preferDown = t >= 6;
+        // Up to 3 passes: pushing out of one zone can land in another.
+        for (let iter = 0; iter < 3; iter++) {
+          let moved = false;
+          for (let k = 0; k < zones.length; k++) {
+            const z = zones[k];
+            const px0 = z.x0 - 115, px1 = z.x1 + 115, py0 = z.y0 - 50, py1 = z.y1 + 50;
+            if (x > px0 && x < px1 && y > py0 && y < py1) {
+              if (preferDown) {
+                y = py1;
+                if (y > 1035) y = py0;
+              } else {
+                y = py0;
+                if (y < 45) y = py1;
+              }
+              x = clamp(x, 110, 1810);
+              y = clamp(y, 45, 1035);
+              moved = true;
+            }
+          }
+          if (!moved) break;
+        }
+        return [x, y];
+      }
+      const _projV = new THREE.Vector3();
+      function placeSqLabels(t, fadeK) {
+        // Sequential placement: each label avoids the UI zones AND the
+        // labels already placed, so two labels can never stack on each
+        // other (v7-pre4: Madison + Herald both pushed above the title
+        // to the same spot and overlapped).
+        const placed = [];
+        for (let i = 0; i < SQUARES.length; i++) {
+          const sq = SQUARES[i];
+          const el = sqLabelEls[i];
+          if (!el) continue;
+          _projV.set(sq.x + sq.lx, sq.ly || 7.0, sq.z + sq.lz).project(camera);
+          const sx = (_projV.x * 0.5 + 0.5) * 1920;
+          const sy = (-_projV.y * 0.5 + 0.5) * 1080;
+          const c = clampLabel(sx, sy, t, placed);
+          el.style.transform = "translate(" + c[0] + "px," + c[1] + "px) translate(-50%,-50%)";
+          el.style.opacity = String(fadeK);
+          // Record this label's rect (~200x70, centered) so later labels
+          // avoid it.
+          placed.push({ x0: c[0] - 105, y0: c[1] - 40, x1: c[0] + 105, y1: c[1] + 40 });
+        }
+      }
+
+      // Vehicles that read as cars (Tier 3i): body + dark-glass cabin +
+      // roof + headlight/taillight dots + wheels + a headlight pool on
+      // the road. ~1/3 lane wide. Each has its own time window and
+      // direction; the group is rotated so the headlights face travel.
+      const carGlassMat = new THREE.MeshStandardMaterial({ color: 0x0a0f16, roughness: 0.15, metalness: 0.8 });
+      const carTireMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9, metalness: 0 });
+      const headlightMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xfff2cc, emissiveIntensity: 2.5 });
+      const taillightMat = new THREE.MeshStandardMaterial({ color: 0x1a0505, emissive: 0xff2a1a, emissiveIntensity: 2 });
+      const carPoolTex = makeHaloTexture("#ffe9b0");
+      const carPoolMat = new THREE.MeshBasicMaterial({
+        map: carPoolTex, transparent: true, opacity: 0.35,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const wheelGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.07, 10);
+      const lightGeo = new THREE.SphereGeometry(0.05, 8, 8);
+      function makeVehicle(color, dir) {
+        const g = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.35, metalness: 0.6 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.55), bodyMat);
+        body.position.y = 0.26; body.castShadow = true;
+        g.add(body);
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 0.48), carGlassMat);
+        cabin.position.set(-0.05, 0.5, 0); cabin.castShadow = true;
+        g.add(cabin);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.44), bodyMat);
+        roof.position.set(-0.05, 0.63, 0);
+        g.add(roof);
+        for (let k = 0; k < 2; k++) {
+          const sz = k === 0 ? -0.17 : 0.17;
+          const hl = new THREE.Mesh(lightGeo, headlightMat);
+          hl.position.set(0.56, 0.24, sz); g.add(hl);
+          const tl = new THREE.Mesh(lightGeo, taillightMat);
+          tl.position.set(-0.56, 0.24, sz); g.add(tl);
+        }
+        for (let k = 0; k < 2; k++) {
+          const wx = k === 0 ? -0.38 : 0.38;
+          for (let m = 0; m < 2; m++) {
+            const wz = m === 0 ? -0.26 : 0.26;
+            const wh = new THREE.Mesh(wheelGeo, carTireMat);
+            wh.rotation.x = Math.PI / 2;
+            wh.position.set(wx, 0.09, wz);
+            g.add(wh);
+          }
+        }
+        const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1), carPoolMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(1.35, 0.05, 0);
+        g.add(pool);
+        g.rotation.y = DIAG_ANGLE + (dir < 0 ? Math.PI : 0);
+        g.visible = false;
+        scene.add(g);
+        return g;
+      }
+      const vehicles = [];
+      const vehDefs = [
+        { t0: 2.8, t1: 7.0, f0: 0.0, f1: 1.0, color: 0xdde3ea, dir: 1 },
+        { t0: 3.0, t1: 6.5, f0: 0.25, f1: 1.0, color: 0xf5a623, dir: 1 },
+        { t0: 3.2, t1: 7.5, f0: 1.0, f1: 0.0, color: 0x8fa3b8, dir: -1 },
+      ];
+      for (let i = 0; i < vehDefs.length; i++) {
+        const vd = vehDefs[i];
+        const grp = makeVehicle(vd.color, vd.dir);
+        vehicles.push({ group: grp, t0: vd.t0, t1: vd.t1, f0: vd.f0, f1: vd.f1 });
+      }
+
+      // Rooftop micro-details (Hasya): AC units, vents, NYC water towers,
+      // antenna masts, cool neon strips. Only for buildings near the
+      // center (the macro zone), where the camera gets close enough to read.
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.5, metalness: 0.7 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.9, metalness: 0 });
+      const neonMats = [0x22d3ee, 0x3b82f6, 0x818cf8].map(function (c) {
+        return new THREE.MeshStandardMaterial({ color: 0x0b1220, emissive: c, emissiveIntensity: 2.2, roughness: 0.4, metalness: 0 });
+      });
+      const acGeo = new THREE.BoxGeometry(0.55, 0.3, 0.55);
+      const ventGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.45, 12);
+      const tankGeo = new THREE.CylinderGeometry(0.5, 0.5, 1.1, 12);
+      const tankTopGeo = new THREE.ConeGeometry(0.55, 0.45, 12);
+      const antGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8);
+      const neonGeo = new THREE.BoxGeometry(1.8, 0.18, 0.18);
+      const storefrontTex = makeStorefrontTexture();
+      const storefrontMat = new THREE.MeshStandardMaterial({
+        map: storefrontTex, emissiveMap: storefrontTex, emissive: 0xffffff,
+        emissiveIntensity: 0.9, roughness: 0.7, metalness: 0,
+      });
+
+      // Buildings: seeded, varied, real-Manhattan forms.
+      // Blocks the diagonal crosses are left empty, so the avenue reads.
+      // Plazas are cleared at the four squares; Times Sq is the pin plaza.
+      // Archetypes (Tier 2f): flat slab towers (curtain wall, no setbacks),
+      // low-rise masonry blocks (pitched roof + storefront band), and the
+      // classic stepped towers. Glass towers (42%): tall, cool lights.
+      // Masonry (58%): warm lights. A few skyline spikes. The landmark
+      // spire cell (-18,-18) is left out of the loop and built below.
+      const rand = mulberry32(1811);
+      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+      const risers = [];
+      for (let ix = -5; ix <= 5; ix++) {
+        for (let iz = -9; iz <= 9; iz++) {
+          const cx = ix * 4 + 2;
+          const cz = iz * 4 + 2;
+          // Broadway is the line 17x+12z=0 (from (-24,34) to (24,-34)).
+          // Exclude buildings whose center is within 4.5 of it, so the
+          // avenue, the street lights, and the vehicles stay clear.
+          // (Bos defect: no building on the road, no car through a wall.
+          // The old |cx+cz|<5 test cleared the wrong line and could leave
+          // a building ON Broadway near the ends.)
+          if (Math.abs(17 * cx + 12 * cz) / Math.hypot(17, 12) < 4.5) continue;
+          if (ix === -5 && iz === -5) continue; // landmark spire cell
+          let blocked = Math.hypot(cx - PIN_POS.x, cz - PIN_POS.z) < 5.5; // Times Sq / pin plaza
+          if (!blocked) {
+            for (let k = 0; k < SQUARES.length; k++) {
+              const sq = SQUARES[k];
+              if (sq.name !== "TIMES SQ" && Math.hypot(cx - sq.x, cz - sq.z) < 3.2) { blocked = true; break; }
+            }
+          }
+          if (blocked) continue;
+          if (rand() < 0.08) continue; // few empty lots — Manhattan is dense, not a village
+          const isGlass = rand() < 0.42;
+          const variant = rand() < 0.5 ? "A" : "B";
+          const roofMatB = roofMats[Math.floor(rand() * roofMats.length)];
+          // Archetype (Tier 2f)
+          let arch, texType, h, w, d;
+          if (isGlass) {
+            if (rand() < 0.35) { arch = "slab"; texType = "curtain"; h = 8 + rand() * 8; w = 2.2 + rand() * 0.6; d = 2.2 + rand() * 0.6; }
+            else { arch = "stepped"; texType = "glass"; h = 7 + rand() * 9; w = 2.4 + rand() * 0.6; d = 2.4 + rand() * 0.6; }
+          } else {
+            if (rand() < 0.25) { arch = "lowrise"; texType = "masonry"; h = 2 + rand() * 2; w = 3.2 + rand() * 0.8; d = 3.2 + rand() * 0.8; }
+            else { arch = "stepped"; texType = "masonry"; h = 2 + rand() * 5; w = 2.6 + rand() * 1.0; d = 2.6 + rand() * 1.0; }
+          }
+          if (arch !== "lowrise" && rand() < 0.06) h = 12 + rand() * 4; // a few skyline spikes
+          const nSeg = arch === "stepped" ? (h < 3 ? 1 : h < 8 ? 2 : 3) : 1;
+          const fracs = nSeg === 1 ? [1] : nSeg === 2 ? [0.6, 0.4] : [0.55, 0.3, 0.15];
+          const segs = [];
+          // v7: cornice specs — a thin ledge slab at each setback joint,
+          // so stepped towers read as real setbacks with a shadow line,
+          // not one smooth flat box.
+          const corniceSpecs = [];
+          let y0 = 0, fw = w, fd = d;
+          for (let s = 0; s < nSeg; s++) {
+            const sh = h * fracs[s];
+            const mat = facadeMat(texType, variant, sh, fw);
+            const b = new THREE.Mesh(boxGeo, [mat, mat, roofMatB, bottomMat, mat, mat]);
+            b.scale.set(fw, 0.001, fd);
+            b.position.set(cx, 0, cz);
+            b.castShadow = true; b.receiveShadow = true;
+            scene.add(b);
+            segs.push({ mesh: b, h: sh, y0: y0 });
+            if (s < nSeg - 1) {
+              // cornice straddles the joint: wider than both segments.
+              corniceSpecs.push({ w: fw + 0.22, d: fd + 0.22, yTop: y0 + sh });
+            }
+            y0 += sh;
+            // v7: stronger setback (was 0.72) — the steps must READ.
+            fw *= 0.62; fd *= 0.62;
+          }
+          // Rooftop details ride the roof as the tower rises.
+          const topW = w * Math.pow(0.62, nSeg - 1);
+          const topD = d * Math.pow(0.62, nSeg - 1);
+          const details = [];
+          // v7: setback cornices — thin ledge slabs that cast a real
+          // shadow line at each step (the depth cue v6 lacked).
+          for (let ci = 0; ci < corniceSpecs.length; ci++) {
+            const cs = corniceSpecs[ci];
+            const cor = new THREE.Mesh(new THREE.BoxGeometry(cs.w, 0.16, cs.d), roofMatB);
+            cor.position.set(cx, 0, cz);
+            cor.castShadow = true; cor.receiveShadow = true;
+            scene.add(cor);
+            details.push({ mesh: cor, yOff: cs.yTop - h - 0.08, h: 0.16 });
+          }
+          // Roof cap = parapet rim + asphalt roof surface (Tier 2g).
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(topW + 0.18, 0.14, topD + 0.18), roofMatB);
+          cap.position.set(cx, 0, cz);
+          cap.castShadow = true; cap.receiveShadow = true;
+          scene.add(cap);
+          details.push({ mesh: cap, yOff: 0, h: 0.14 });
+          // At least one rooftop element per building (Tier 2g).
+          const isVent = rand() < 0.4;
+          const dh = isVent ? 0.45 : 0.3;
+          const dm = new THREE.Mesh(isVent ? ventGeo : acGeo, metalMat);
+          dm.position.set(
+            cx + (rand() - 0.5) * Math.max(topW - 0.9, 0.2), 0,
+            cz + (rand() - 0.5) * Math.max(topD - 0.9, 0.2));
+          scene.add(dm);
+          details.push({ mesh: dm, yOff: 0, h: dh });
+          if (Math.hypot(cx, cz) < 16) {
+            const nDet = 1 + Math.floor(rand() * 2);
+            for (let k = 0; k < nDet; k++) {
+              const isVent2 = rand() < 0.4;
+              const dh2 = isVent2 ? 0.45 : 0.3;
+              const dm2 = new THREE.Mesh(isVent2 ? ventGeo : acGeo, metalMat);
+              dm2.position.set(
+                cx + (rand() - 0.5) * Math.max(topW - 0.9, 0.2), 0,
+                cz + (rand() - 0.5) * Math.max(topD - 0.9, 0.2));
+              scene.add(dm2);
+              details.push({ mesh: dm2, yOff: 0, h: dh2 });
+            }
+            if (!isGlass && rand() < 0.14) {
+              const tx = cx + (rand() - 0.5) * Math.max(topW - 1.4, 0.2);
+              const tz = cz + (rand() - 0.5) * Math.max(topD - 1.4, 0.2);
+              const tank = new THREE.Mesh(tankGeo, woodMat);
+              tank.position.set(tx, 0, tz);
+              scene.add(tank);
+              details.push({ mesh: tank, yOff: 0, h: 1.1 });
+              const top = new THREE.Mesh(tankTopGeo, woodMat);
+              top.position.set(tx, 0, tz);
+              scene.add(top);
+              details.push({ mesh: top, yOff: 1.1, h: 0.45 });
+            }
+            if (h >= 12) {
+              const ant = new THREE.Mesh(antGeo, metalMat);
+              ant.position.set(cx, 0, cz);
+              scene.add(ant);
+              details.push({ mesh: ant, yOff: 0, h: 2.2 });
+            }
+            if (isGlass && h >= 8 && rand() < 0.5) {
+              const neon = new THREE.Mesh(neonGeo, neonMats[Math.floor(rand() * neonMats.length)]);
+              neon.position.set(cx, 0, cz + topD / 2 - 0.25);
+              scene.add(neon);
+              details.push({ mesh: neon, yOff: 0, h: 0.18 });
+            }
+          }
+          // Low-rise: pitched roof + storefront band (visible macro zone).
+          if (arch === "lowrise" && Math.hypot(cx, cz) < 20) {
+            const pitch = 0.61;
+            const slabL = new THREE.Mesh(new THREE.BoxGeometry(w / 2 + 0.2, 0.12, d + 0.1), roofMatB);
+            slabL.position.set(cx - w / 4, 0, cz);
+            slabL.rotation.z = pitch;
+            scene.add(slabL);
+            details.push({ mesh: slabL, yOff: 0.28, h: 0.12, uniform: true });
+            const slabR = new THREE.Mesh(new THREE.BoxGeometry(w / 2 + 0.2, 0.12, d + 0.1), roofMatB);
+            slabR.position.set(cx + w / 4, 0, cz);
+            slabR.rotation.z = -pitch;
+            scene.add(slabR);
+            details.push({ mesh: slabR, yOff: 0.28, h: 0.12, uniform: true });
+            // v7: multi-material — storefront texture only on the SIDES.
+            // The top face is dark roof (v7-pre showed the bright storefront
+            // texture stretched across the top as a giant yellow slab at t=0).
+            const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.9, d + 0.14), [storefrontMat, storefrontMat, roofMatB, bottomMat, storefrontMat, storefrontMat]);
+            band.position.set(cx, 0, cz);
+            band.receiveShadow = true;
+            scene.add(band);
+            details.push({ mesh: band, yOff: -h, h: 0.9 });
+          }
+          // v7: fake bloom — a soft cool halo at the crown of tall glass
+          // towers, so the skyline glows instead of ending in hard edges.
+          // One shared material, faded in as the city rises (renderAt).
+          if (isGlass && h >= 10) {
+            const ch2 = new THREE.Sprite(crownHaloMat);
+            ch2.position.set(cx, h + 0.4, cz);
+            ch2.scale.set(4.5, 4.5, 1);
+            scene.add(ch2);
+          }
+          risers.push({ segs: segs, details: details, totalH: h, delay: Math.hypot(cx, cz) * 0.012 });
+        }
+      }
+
+      // Landmark spire (Empire-State-like) at (-18,-18) — skyline anchor.
+      // Stepped masonry tower + a thin spire + a red beacon on top.
+      (function buildSpire() {
+        const sx = -18, sz = -18;
+        const sRoof = roofMats[1];
+        const m1 = facadeMat("masonry", "A", 9, 3.2);
+        const m2 = facadeMat("masonry", "B", 5, 2.3);
+        const s1 = new THREE.Mesh(boxGeo, [m1, m1, sRoof, bottomMat, m1, m1]);
+        s1.scale.set(3.2, 0.001, 3.2); s1.position.set(sx, 0, sz);
+        s1.castShadow = true; s1.receiveShadow = true;
+        scene.add(s1);
+        const s2 = new THREE.Mesh(boxGeo, [m2, m2, sRoof, bottomMat, m2, m2]);
+        s2.scale.set(2.3, 0.001, 2.3); s2.position.set(sx, 0, sz);
+        s2.castShadow = true; s2.receiveShadow = true;
+        scene.add(s2);
+        const spireDet = [];
+        const spireCap = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.14, 2.48), sRoof);
+        spireCap.position.set(sx, 0, sz); spireCap.castShadow = true;
+        scene.add(spireCap);
+        spireDet.push({ mesh: spireCap, yOff: 0, h: 0.14 });
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 4.5, 10), metalMat);
+        spire.position.set(sx, 0, sz); spire.castShadow = true;
+        scene.add(spire);
+        spireDet.push({ mesh: spire, yOff: 0, h: 4.5 });
+        const beacon = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 12, 10),
+          new THREE.MeshStandardMaterial({ color: 0x1a0505, emissive: 0xff2a1a, emissiveIntensity: 2.5 }),
+        );
+        beacon.position.set(sx, 0, sz);
+        scene.add(beacon);
+        spireDet.push({ mesh: beacon, yOff: 4.5, h: 0.36 });
+        risers.push({
+          segs: [{ mesh: s1, h: 9, y0: 0 }, { mesh: s2, h: 5, y0: 9 }],
+          details: spireDet, totalH: 14, delay: Math.hypot(sx, sz) * 0.012,
+        });
+      })();
+
+      // Map pin (Tier 3k): ~50% smaller than v5, matte amber, mounted on
+      // a stem that lands on the ground ring. The whole assembly drops.
+      const pinMat = new THREE.MeshStandardMaterial({
+        color: 0xf5a623, roughness: 0.85, metalness: 0, emissive: 0x1a0f00, emissiveIntensity: 1,
+      });
+      const pin = new THREE.Group();
+      const pinStem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 8), poleMat);
+      pinStem.position.y = 1.2;
+      pin.add(pinStem);
+      // v7: pin is a little less balloon-like (smaller ball, wider cone)
+      // and starts lower (y=8, was 12) so the drop is short and fast.
+      const pinCone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.15, 20), pinMat);
+      pinCone.rotation.x = Math.PI; // apex down
+      pinCone.position.y = 2.4 + 0.575;
+      pin.add(pinCone);
+      const pinBall = new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 16), pinMat);
+      pinBall.position.y = 2.4 + 1.15 + 0.3;
+      pin.add(pinBall);
+      pin.position.set(PIN_POS.x, 8, PIN_POS.z);
+      scene.add(pin);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.3, 1.7, 48),
+        new THREE.MeshBasicMaterial({ color: 0xf5a623, transparent: true, opacity: 0, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(PIN_POS.x, 0.07, PIN_POS.z);
+      ring.visible = false;
+      scene.add(ring);
+      const glow = new THREE.Mesh(
+        new THREE.CircleGeometry(2.4, 40),
+        new THREE.MeshBasicMaterial({ color: 0xf5a623, transparent: true, opacity: 0 }),
+      );
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.set(PIN_POS.x, 0.06, PIN_POS.z);
+      scene.add(glow);
+      const pinLight = new THREE.PointLight(0xf5a623, 0, 30, 2);
+      pinLight.position.set(PIN_POS.x, 5, PIN_POS.z);
+      scene.add(pinLight);
+      // v7: fake bloom — a large soft amber halo around the pin so the
+      // light reads as glowing, not a flat yellow shape.
+      const pinHaloMat = new THREE.SpriteMaterial({
+        map: makeHaloTexture("#f5a623"), transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const pinHalo = new THREE.Sprite(pinHaloMat);
+      pinHalo.position.set(PIN_POS.x, 3.2, PIN_POS.z);
+      pinHalo.scale.set(7, 7, 1);
+      scene.add(pinHalo);
+
+      renderer.compile(scene, camera);
+
+      // Camera: one continuous cinematic path through the beat keyframes
+      // (Catmull-Rom, centripetal — smooths the corners, no flat orbit,
+      // no hard stops). Beat timing still drives the eased progress:
+      // kit.heavy dolly-in (0-3s), kit.drift breath (3-6s), kit.heavy
+      // pull-back + rise (6-10s). Never a dead stop. lookAt stays fixed.
+      // Hasya scale transition: Beat 2 pushes in closer (macro) so the
+      // rooftop micro-details read, Beat 3 pulls back to wide.
+      // v7: opening camera is lower + closer (was [-30,26,42] — far and
+      // high, which left a large dark empty foreground at 0-0.5s). Beat 2
+      // macro is pulled back slightly so the near windows read smaller.
+      const CAM0 = [-22, 15, 29], CAM1 = [-20, 14, 29], CAM2 = [-16, 14, 26], CAM3 = [-19, 17, 31];
+      const camCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(CAM0[0], CAM0[1], CAM0[2]),
+        new THREE.Vector3(CAM1[0], CAM1[1], CAM1[2]),
+        new THREE.Vector3(CAM2[0], CAM2[1], CAM2[2]),
+        new THREE.Vector3(CAM3[0], CAM3[1], CAM3[2]),
+      ], false, "centripetal");
+      function cameraPos(t) {
+        let u;
+        if (t < 3) u = (1 / 3) * E_HEAVY(clamp(t / 3, 0, 1));
+        else if (t < 6) u = 1 / 3 + (1 / 3) * E_DRIFT(clamp((t - 3) / 3, 0, 1));
+        else u = 2 / 3 + (1 / 3) * E_HEAVY(clamp((t - 6) / 4, 0, 1));
+        const p = camCurve.getPoint(clamp(u, 0, 1));
+        return [p.x, p.y, p.z];
+      }
+
+      // Count-up numbers (claude-graph + motion-kit: playhead drives the
+      // count, kit.heavy settle). Smooth (not stuttered: it is a data
+      // counter, not a map graphic).
+      const numAvenues = document.getElementById("num-avenues");
+      const numStreets = document.getElementById("num-streets");
+
+      function renderAt(t) {
+        // Buildings rise bottom-up as stepped units in a wave outward
+        // from the center (isometric stack build, kit.land settle).
+        // Rooftop details ride the roof up with their building.
+        // v7: city rises FAST from frame 0 (was 0.1s offset + 1.2s rise
+        // with 0.02/unit delay — at 0.5s the city was still flat, which
+        // is why the opening read as empty ground). v7-pre5: head start
+        // +0.45s / 0.7s duration — the foreground (low-delay) buildings
+        // are ~90% risen at t=0, so the city is visible from frame 0.
+        // The rise is still visible as a settle (0-0.5s), not a grow
+        // from nothing.
+        for (let i = 0; i < risers.length; i++) {
+          const r = risers[i];
+          const g = E_LAND(clamp((t + 0.45 - r.delay) / 0.7, 0, 1));
+          for (let j = 0; j < r.segs.length; j++) {
+            const s = r.segs[j];
+            s.mesh.scale.y = Math.max(s.h * g, 0.001);
+            s.mesh.position.y = g * (s.y0 + s.h / 2);
+          }
+          for (let j = 0; j < r.details.length; j++) {
+            const d = r.details[j];
+            if (d.uniform) {
+              // pitched roof slabs: grow uniformly from their center
+              d.mesh.scale.setScalar(Math.max(g, 0.001));
+              d.mesh.position.y = g * (r.totalH + d.yOff);
+            } else {
+              d.mesh.scale.y = Math.max(g, 0.001);
+              d.mesh.position.y = g * (r.totalH + d.yOff + d.h / 2);
+            }
+          }
+        }
+
+        // (Square labels are placed after the camera is set, below.)
+        // v7: fake bloom — tower crown halos fade in as the city rises.
+        crownHaloMat.opacity = 0.14 * E_STD(clamp((t - 0.5) / 1.0, 0, 1));
+
+        // Map overlay steps at 12fps (map-animation Vox stutter):
+        // the base camera stays smooth, only the route + pin quantize.
+        const tQ = Math.floor(t * 12) / 12;
+
+        // Broadway draws in 1.2-2.8s (kit.heavy: slow push-off, decisive arrival).
+        const drawK = E_HEAVY(clamp((tQ - 1.2) / 1.6, 0, 1));
+        ribbonGroup.visible = drawK > 0;
+        roadMat.opacity = drawK;
+        ribbon.scale.x = Math.max(drawK, 0.001);
+        glowRibbon.visible = drawK > 0;
+        glowRibbon.scale.x = Math.max(drawK, 0.001);
+        glowRibbonMat.opacity = 0.10 * drawK;
+        diagGeo.setDrawRange(0, Math.floor(49 * drawK));
+        // Streetlights fade in with the avenue (poles appear once the
+        // road is drawn; heads/halos/pools fade with the draw).
+        streetlightGroup.visible = t > 1.2;
+        headMat.emissiveIntensity = 2.5 * drawK;
+        haloMat.opacity = 0.6 * drawK;
+        streetPoolMat.opacity = 0.28 * drawK;
+
+        // Vehicles drive along Broadway once the route is drawn.
+        // Constant speed (real traffic); each has its own window.
+        for (let i = 0; i < vehicles.length; i++) {
+          const v = vehicles[i];
+          const active = t >= v.t0 && t <= v.t1;
+          v.group.visible = active;
+          if (active) {
+            const f = v.f0 + (v.f1 - v.f0) * clamp((t - v.t0) / (v.t1 - v.t0), 0, 1);
+            v.group.position.set(-24 + 48 * f, 0, 34 - 68 * f);
+          }
+        }
+
+        // v7-pre5: pin drops IMMEDIATELY (0-0.3s) from y=3 — v7-pre
+        // started at y=8 and still read as a floating balloon at frame
+        // 0 (high in the sky, city not yet risen). At y=3 it is just
+        // above the rooftops at frame 0 and lands by 0.3s. No floating
+        // phase.
+        const pk = clamp(tQ / 0.3, 0, 1);
+        pin.position.y = 3 * (1 - E_LAND(pk));
+        // Ring pulses right after landing (0.35-1.25s and 1.3-2.2s).
+        let ringK = -1;
+        if (tQ >= 0.35 && tQ <= 1.25) ringK = (tQ - 0.35) / 0.9;
+        else if (tQ >= 1.3 && tQ <= 2.2) ringK = (tQ - 1.3) / 0.9;
+        if (ringK >= 0) {
+          ring.visible = true;
+          ring.scale.setScalar(1 + ringK * 2.2);
+          ring.material.opacity = 0.85 * (1 - ringK);
+        } else {
+          ring.visible = false;
+        }
+        glow.material.opacity = 0.26 * E_STD(clamp((tQ - 0.3) / 0.5, 0, 1));
+        pinLight.intensity = 2.0 * E_STD(clamp((tQ - 0.3) / 0.4, 0, 1));
+        pinHaloMat.opacity = 0.28 * E_STD(clamp((tQ - 0.3) / 0.5, 0, 1));
+
+        // KPI count-up 3.4-5.4s (kit.heavy), holds at the final value.
+        const ck = clamp((t - 3.4) / 2.0, 0, 1);
+        const ce = E_HEAVY(ck);
+        numAvenues.textContent = String(Math.round(12 * ce));
+        numStreets.textContent = String(Math.round(155 * ce));
+
+        // Camera (one continuous cinematic path, beat-eased progress).
+        const cp = cameraPos(t);
+        camera.position.set(cp[0], cp[1], cp[2]);
+        camera.lookAt(0, 1.5, 0);
+        // Square labels (DOM, v7): project each anchor to screen, clamp
+        // clear of every UI zone, fade in with the map (Beat 1).
+        placeSqLabels(t, E_STD(clamp((t - 0.5) / 1.0, 0, 1)));
+        renderer.render(scene, camera);
+      }
+
+      renderAt(0);
+
+      window.addEventListener("hf-seek", (e) => {
+        renderAt(e.detail.time);
+      });
+
+      /* ------------- DOM overlays: one paused GSAP timeline ------------- */
+      // Motion-kit register: Explainer/editorial + one Premium title moment.
+      // No named presets anywhere. Lead + uneven reactions (react(i)).
+      // Exits quicker + accelerating (exitTo). Text cuts on / settles
+      // tracking — no masked rise, no blur-in, no fade-everything.
+      const tagSpring = MotionKit.spring({ response: 0.45, damping: 0.7 });
+
+      // Initial states for elements driven by plain fromTo (motion-kit
+      // helpers set their own from state via immediateRender).
+      gsap.set("#hud-inner", { opacity: 0 });
+      gsap.set(".card-inner", { opacity: 0 });
+      gsap.set("#stat-title-inner", { y: 24, opacity: 0 });
+      gsap.set("#title-scrim", { opacity: 0 });
+      gsap.set("#subtitle", { autoAlpha: 0 });
+      gsap.set("#tag", { scale: 0 });
+
+      const tl = gsap.timeline({ paused: true });
+      // HUD fades in with the map (persistent simulation HUD).
+      tl.fromTo("#hud-inner",
+        { opacity: 0 },
+        { opacity: 1, duration: 0.6, ease: MotionKit.curve("m3.standard"), immediateRender: false }, 0.5);
+      // Beat 2 (3.0-6.0s): stat title leads, cards answer on arcs at
+      // uneven offsets (react 4f / 9f), then quick accelerating exits.
+      tl.fromTo("#stat-title-inner",
+        { y: 24, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.5, ease: MotionKit.curve("kit.land"), immediateRender: false }, 3.0);
+      MotionKit.arc(tl, "#card-avenues .card-inner",
+        { x: -60, y: 40 }, { x: 0, y: 0 }, 3.0 + MotionKit.react(1), { weight: 1.35 });
+      MotionKit.arc(tl, "#card-streets .card-inner",
+        { x: 60, y: 40 }, { x: 0, y: 0 }, 3.0 + MotionKit.react(2), { weight: 1.35 });
+      tl.fromTo("#card-avenues .card-inner",
+        { opacity: 0 },
+        { opacity: 1, duration: 0.42, ease: MotionKit.curve("kit.land"), immediateRender: false }, 3.0 + MotionKit.react(1));
+      tl.fromTo("#card-streets .card-inner",
+        { opacity: 0 },
+        { opacity: 1, duration: 0.42, ease: MotionKit.curve("kit.land"), immediateRender: false }, 3.0 + MotionKit.react(2));
+      MotionKit.exitTo(tl, "#stat-title-inner", { y: -16, opacity: 0 }, 5.6);
+      MotionKit.exitTo(tl, ".card-inner", { y: -24, opacity: 0 }, 5.6);
+      // Beat 3 (6.0-10.0s): scrim fades, title settles its tracking
+      // (Premium), divider wipes, subtitle cuts on, tag springs in.
+      // Title holds to the end (>=1s hold per shotcraft).
+      tl.fromTo("#title-scrim",
+        { opacity: 0 },
+        { opacity: 1, duration: 0.5, ease: MotionKit.curve("m3.standard"), immediateRender: false }, 6.0);
+      // trackIn reads the element's computed letter-spacing, so it needs
+      // the real Element, not a selector string.
+      MotionKit.trackIn(tl, document.getElementById("main-title"), 6.0, { from: "38px" });
+      MotionKit.wipe(tl, "#divider", 6.6);
+      MotionKit.cut(tl, "#subtitle", 7.0);
+      tl.fromTo("#tag",
+        { scale: 0 },
+        { scale: 1, duration: tagSpring.duration, ease: tagSpring.ease, immediateRender: false }, 7.5);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
