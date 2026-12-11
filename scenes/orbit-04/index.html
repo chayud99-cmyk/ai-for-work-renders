@@ -62,10 +62,10 @@ function earth(x,y,r,t){
   g.addColorStop(0,'#7fd4ff');g.addColorStop(.55,'#1f7fd0');g.addColorStop(1,'#0a3a6e');
   ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,6.29);ctx.fill();
   ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,6.29);ctx.clip();
-  ctx.fillStyle='rgba(90,220,150,.75)';
+  ctx.fillStyle='rgba(90,220,150,.55)';
   for(let i=0;i<5;i++){
     const a=t*.25+i*1.37, cx=x+Math.cos(a)*r*.55, cy=y+Math.sin(a*1.3+i)*r*.45;
-    ctx.beginPath();ctx.ellipse(cx,cy,r*.34,r*.18,a,0,6.29);ctx.fill();
+    ctx.beginPath();ctx.ellipse(cx,cy,r*.26,r*.13,a,0,6.29);ctx.fill();
   }
   ctx.fillStyle='rgba(255,255,255,.35)';
   for(let i=0;i<4;i++){
@@ -118,11 +118,11 @@ function label(str,x,y,color,alpha){
 function headline(lines,t,a,b,y,color){
   const p=ease(seg(t,a,a+.45)), out=1-seg(t,b-.3,b);
   lines.forEach((ln,i)=>{
-    text(ln,90+(1-p)*-60,y+i*104,92,color||WH,'left',900,p*out,1);
+    text(ln,140+(1-p)*-60,y+i*104,92,color||WH,'left',900,p*out,1);
   });
   // lime slash
   ctx.save();ctx.globalAlpha=p*out;ctx.fillStyle=LI;
-  ctx.fillRect(92,y-78,14,lines.length*104-24);ctx.restore();
+  ctx.fillRect(96,y-78,14,lines.length*104-24);ctx.restore();
 }
 
 function frame(t){
@@ -160,7 +160,7 @@ function frame(t){
       const sw=seg(t,4.2,7.5), bx=140+sw*800;
       ctx.save();ctx.globalAlpha=.14*(1-seg(t,7.5,8.2));ctx.fillStyle=CY;
       ctx.beginPath();ctx.moveTo(bx,1500);ctx.lineTo(ax-60,ay);ctx.lineTo(ax+60,ay);ctx.closePath();ctx.fill();ctx.restore();
-      label('2025 PN7',ax,ay-130,LI,ease(seg(t,6.4,7.0))*(1-seg(t,12.2,12.76)));
+      label('2025 PN7',ax,ay-130,LI,ease(seg(t,6.4,7.0))*(1-seg(t,7.9,8.2)));
       if(t>=8.2){
         const n=Math.round(19*ease(seg(t,8.4,10.2)));
         text(n+'',300,420,210,LI,'center',900,ease(seg(t,8.2,8.7))*(1-seg(t,12.2,12.76)));
@@ -190,17 +190,17 @@ function frame(t){
     ctx.fillStyle=g;ctx.beginPath();ctx.arc(sunX,sunY,240,0,6.29);ctx.fill();
     ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(sunX,sunY,86,0,6.29);ctx.fill();
     text('SUN',sunX,sunY+150,44,AM,'center',800,.9,3);
-    ring(sunX,sunY,400,400,'rgba(160,200,230,.4)',2.5,1,[8,12]);
+    ring(sunX,sunY,320,320,'rgba(160,200,230,.4)',2.5,1,[8,12]);
     const ea=ang+2.2;
-    const ex=sunX+Math.cos(ea)*400, ey=sunY+Math.sin(ea)*400;
+    const ex=sunX+Math.cos(ea)*320, ey=sunY+Math.sin(ea)*320;
     // asteroid quasi-loop around Earth while both circle the Sun
     const qa=t*1.7;
-    const ax=ex+Math.cos(qa)*150, ay=ey+Math.sin(qa)*110;
-    ring(ex,ey,150,110,'rgba(182,240,156,.55)',3,1,[3,9]);
+    const ax=ex+Math.cos(qa)*125, ay=ey+Math.sin(qa)*95;
+    ring(ex,ey,125,95,'rgba(182,240,156,.55)',3,1,[3,9]);
     earth(ex,ey,72,t);
     asteroid(ax,ay,26,t,true);
-    label('EARTH',ex,ey+140,CY,.95);
-    label('2025 PN7',ax,ay-84,LI,.95);
+    label('EARTH',clamp(ex,190,890),ey+140,CY,.95);
+    label('2025 PN7',clamp(ax,210,870),ay-84,LI,.95);
     if(t<17.1){
       headline(['IT DOES NOT','ORBIT EARTH'],t,15.42,17.1,1320,'#ff8f8f');
       // red X over a fake Earth-orbit circle
@@ -212,9 +212,9 @@ function frame(t){
       ctx.moveTo(ex+90,ey-90);ctx.lineTo(ex+90-180*xp,ey-90+180*xp);
       ctx.stroke();ctx.restore();
     }else if(t<20.74){
-      headline(['IT ORBITS','THE SUN'],t,17.15,20.74,1320);
-      text('1 : 1',CX,1180,120,LI,'center',900,ease(seg(t,18.6,19.1))*(1-seg(t,20.3,20.74)));
-      text('SAME RHYTHM AS EARTH',CX,1280,46,WH,'center',700,ease(seg(t,18.9,19.4))*(1-seg(t,20.3,20.74)),2);
+      headline(['IT ORBITS','THE SUN'],t,17.15,20.74,1400);
+      text('1 : 1',CX,1100,120,LI,'center',900,ease(seg(t,18.6,19.1))*(1-seg(t,20.3,20.74)));
+      text('SAME RHYTHM AS EARTH',CX,1205,46,WH,'center',700,ease(seg(t,18.9,19.4))*(1-seg(t,20.3,20.74)),2);
     }else{
       headline(['FROM HERE, IT','LOOKS LIKE A MOON'],t,20.8,23.16,1320);
       // Earth POV inset: asteroid circling in a small viewport
