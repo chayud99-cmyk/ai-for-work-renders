@@ -146,6 +146,11 @@
          sky, lane marking) — the whole class, not just this frame. No
          geometry change: position, size, wrapping all untouched. */
       #captionBar {
+        /* HIDDEN for the 30s format test: burned-in SRT subtitles are the
+           only subtitle track. The scene captionBar sits at the same bottom
+           position and shows the same words at the same time -> garbled
+           double text (QC fail at t=15 and t=25 on the first render). */
+        display: none !important;
         position: absolute; left: 80px; right: 80px; bottom: 64px;
         text-align: center; font-size: 40px; font-weight: 700; color: #ffffff;
         text-shadow: 0 0 4px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.85), 0 2px 12px rgba(0,0,0,0.7);
