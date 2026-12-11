@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <!-- GSAP vendored locally (no network at render time). Only used for the
+         empty paused root timeline the Hyperframes contract requires. -->
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        margin: 0; width: 1920px; height: 1080px;
+        overflow: hidden; background: #ffffff;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+      #root { width: 100%; height: 100%; position: relative; background: #ffffff; }
+      .hidden { display: none !important; }
+
+      /* ---- UPE chrome: big black title, top centre ---- */
+      #title {
+        position: absolute; left: 240px; right: 240px; top: 44px;
+        text-align: center; font-weight: 900; color: #000000;
+        font-size: 104px; line-height: 1.05; letter-spacing: 1px;
+        white-space: nowrap;
+      }
+      /* ---- UPE chrome: Now / Next mini-map circles, top corners ---- */
+      .navCircle {
+        position: absolute; top: 22px; width: 196px; height: 196px;
+        border-radius: 50%; border: 4px solid #000000; overflow: hidden;
+        background: #f2ede3;
+      }
+      #nowCircle { left: 24px; }
+      #nextCircle { right: 24px; }
+      .navCircle svg { display: block; width: 188px; height: 188px; }
+      .navLabel {
+        position: absolute; left: 0; right: 0; bottom: 14px;
+        text-align: center; font-size: 46px; font-weight: 900; color: #ffffff;
+        letter-spacing: 1px;
+      }
+      .navLabel span {
+        background: #000000; border-radius: 999px; padding: 2px 20px;
+      }
+      /* ---- UPE chrome: one framed hero visual, centre ---- */
+      #heroFrame {
+        position: absolute; left: 260px; top: 248px; width: 1400px; height: 682px;
+        border: 3px solid #000000; background: #ffffff; overflow: hidden;
+      }
+      .heroPane { position: absolute; inset: 0; background: #ffffff; }
+      .heroPane svg { display: block; }
+
+      /* ---- Red handwriting-style annotation (UPE red marker) ---- */
+      .anno {
+        position: absolute; color: #e01b1b; font-style: italic; font-weight: 700;
+        font-size: 42px; line-height: 1.15; z-index: 5;
+        font-family: Arial, Helvetica, sans-serif;
+        background: #ffffff; padding: 2px 10px;
+      }
+      .annoArrow { position: absolute; z-index: 5; }
+
+      /* ---- Beat 2: count-up + bar ---- */
+      #b2 { text-align: center; padding-top: 58px; }
+      #countNum { font-size: 168px; font-weight: 900; color: #000000; line-height: 1; letter-spacing: 2px; }
+      #countLabel { font-size: 46px; font-weight: 700; color: #000000; letter-spacing: 6px; margin-top: 14px; }
+      #barTrack { width: 920px; height: 52px; border: 3px solid #000000; margin: 46px auto 0; }
+      #barFill { height: 100%; background: #000000; width: 0%; }
+      #barPill { font-size: 42px; font-weight: 900; color: #000000; margin-top: 36px; letter-spacing: 1px; }
+
+      /* ---- Beat 3: rule chips ---- */
+      #ruleChips {
+        position: absolute; left: 0; right: 0; bottom: 26px;
+        display: flex; justify-content: center; gap: 8px; z-index: 4;
+      }
+      .ruleChip {
+        padding: 12px 18px; text-align: center; white-space: nowrap;
+        background: #ffffff; border: 3px solid #000000;
+        font-size: 28px; font-weight: 900; color: #000000; letter-spacing: 0;
+      }
+      /* ---- Beat 3 phase B: 1811 overlay ---- */
+      #gridNums {
+        position: absolute; inset: 0; background: rgba(255,255,255,0.86);
+        text-align: center; padding-top: 118px; z-index: 6;
+      }
+      #year1811 { font-size: 240px; font-weight: 900; color: #000000; line-height: 0.95; }
+      #avenues { font-size: 56px; font-weight: 900; color: #000000; letter-spacing: 2px; margin-top: 18px; }
+      #gridNums .anno { position: static; margin-top: 26px; }
+
+      /* ---- Beat 4: proof number + road ---- */
+      #b4 { text-align: center; padding-top: 44px; }
+      #proofNum { font-size: 210px; font-weight: 900; color: #000000; line-height: 0.95; }
+      #proofUnit { font-size: 64px; font-weight: 900; color: #000000; letter-spacing: 3px; margin-top: 6px; }
+      #proofSub { font-size: 44px; font-weight: 700; color: #000000; letter-spacing: 4px; margin-top: 10px; }
+
+      /* ---- Beat 5: CTA ---- */
+      #b5 { text-align: center; padding-top: 148px; }
+      #ctaTomorrow { font-size: 120px; font-weight: 900; color: #000000; line-height: 1; letter-spacing: 2px; }
+      #ctaCountry { font-size: 56px; font-weight: 900; color: #000000; letter-spacing: 2px; margin-top: 26px; }
+      #ctaNote { position: static; display: block; font-size: 42px; margin-top: 44px; }
+
+      /* Caption bar: HIDDEN. Burned-in ASS subtitles are the only subtitle
+         track; a scene captionBar at the same spot would double the text
+         (proven defect in the 30s format-test v1). */
+      #captionBar { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="30"
+      data-width="1920"
+      data-height="1080"
+      data-fps="30"
+    >
+      <div id="title">NOT BUILT FOR YOU</div>
+
+      <div class="navCircle" id="nowCircle">
+        <svg id="nowSvg" width="196" height="196" viewBox="0 0 196 196"></svg>
+        <div class="navLabel"><span>Now</span></div>
+      </div>
+      <div class="navCircle" id="nextCircle">
+        <svg id="nextSvg" width="196" height="196" viewBox="0 0 196 196"></svg>
+        <div class="navLabel"><span>Next</span></div>
+      </div>
+
+      <div id="heroFrame">
+        <!-- BEAT 1 (0-3s): organic 2D street map, drawn -->
+        <div class="heroPane" id="b1">
+          <svg width="1400" height="682" viewBox="0 0 1400 682">
+            <g fill="#eeeeee" stroke="#bbbbbb" stroke-width="2">
+              <rect x="300" y="250" width="90" height="60" />
+              <rect x="560" y="520" width="120" height="70" />
+              <rect x="980" y="120" width="100" height="60" />
+              <rect x="1150" y="480" width="130" height="80" />
+              <rect x="80" y="80" width="100" height="70" />
+              <rect x="820" y="300" width="110" height="66" />
+            </g>
+            <g fill="none" stroke="#111111" stroke-width="8" stroke-linecap="round">
+              <path class="draw" data-o="0" d="M-20,520 C250,480 420,560 640,470 S1050,380 1420,430" />
+              <path class="draw" data-o="1" d="M180,-20 C220,180 140,380 260,560 S380,640 420,700" />
+              <path class="draw" data-o="2" d="M700,-20 C680,200 760,380 720,560 S800,660 780,700" />
+              <path class="draw" data-o="3" d="M1100,-20 C1080,150 1180,300 1120,480 S1200,640 1180,700" />
+              <path class="draw" data-o="4" d="M-20,180 C300,220 600,140 900,220 S1250,180 1420,240" />
+            </g>
+            <g fill="none" stroke="#666666" stroke-width="3" stroke-linecap="round">
+              <path class="draw" data-o="5" d="M-20,330 C300,300 500,380 800,330 S1200,360 1420,300" />
+              <path class="draw" data-o="6" d="M420,-20 C460,150 380,320 480,520" />
+              <path class="draw" data-o="7" d="M950,-20 C900,180 1000,360 940,560" />
+            </g>
+          </svg>
+          <div class="anno" id="anno1" style="left:40px; top:34px;">built for<br />the car</div>
+          <svg class="annoArrow" id="arrow1" style="left:250px; top:60px;" width="220" height="130" viewBox="0 0 220 130">
+            <defs><marker id="ah1" markerWidth="12" markerHeight="12" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e01b1b" /></marker></defs>
+            <path class="draw" data-o="0" d="M8,8 Q110,4 196,104" fill="none" stroke="#e01b1b" stroke-width="7" stroke-linecap="round" marker-end="url(#ah1)" />
+          </svg>
+        </div>
+
+        <!-- BEAT 2 (3-10s): count-up 3.3 trillion + 91.5% bar -->
+        <div class="heroPane hidden" id="b2">
+          <div id="countNum">0.0 TRILLION</div>
+          <div id="countLabel">MILES DRIVEN IN 2024</div>
+          <div id="barTrack"><div id="barFill"></div></div>
+          <div id="barPill">91.5% OF EVERY TRIP WAS BY CAR</div>
+        </div>
+
+        <!-- BEAT 3 (10-20s): 1811 grid drawn + 5 rule chips, then 1811 numbers -->
+        <div class="heroPane hidden" id="b3">
+          <svg id="gridSvg" width="1400" height="682" viewBox="0 0 1400 682">
+            <g fill="none" stroke="#111111" stroke-width="4">
+              <line class="gline" data-o="0" x1="80" y1="30" x2="80" y2="600" />
+              <line class="gline" data-o="1" x1="230" y1="30" x2="230" y2="600" />
+              <line class="gline" data-o="2" x1="380" y1="30" x2="380" y2="600" />
+              <line class="gline" data-o="3" x1="530" y1="30" x2="530" y2="600" />
+              <line class="gline" data-o="4" x1="680" y1="30" x2="680" y2="600" />
+              <line class="gline" data-o="5" x1="830" y1="30" x2="830" y2="600" />
+              <line class="gline" data-o="6" x1="980" y1="30" x2="980" y2="600" />
+              <line class="gline" data-o="7" x1="1130" y1="30" x2="1130" y2="600" />
+              <line class="gline" data-o="8" x1="1280" y1="30" x2="1280" y2="600" />
+              <line class="gline" data-o="9" x1="60" y1="60" x2="1340" y2="60" />
+              <line class="gline" data-o="10" x1="60" y1="140" x2="1340" y2="140" />
+              <line class="gline" data-o="11" x1="60" y1="220" x2="1340" y2="220" />
+              <line class="gline" data-o="12" x1="60" y1="300" x2="1340" y2="300" />
+              <line class="gline" data-o="13" x1="60" y1="380" x2="1340" y2="380" />
+              <line class="gline" data-o="14" x1="60" y1="460" x2="1340" y2="460" />
+              <line class="gline" data-o="15" x1="60" y1="540" x2="1340" y2="540" />
+            </g>
+            <line id="broadway" class="draw" data-o="0" x1="60" y1="600" x2="1340" y2="60" fill="none" stroke="#111111" stroke-width="6" />
+          </svg>
+          <div class="anno" id="anno3" style="left:36px; top:22px;">five rules wrote<br />this grid</div>
+          <svg class="annoArrow" id="arrow3" style="left:330px; top:44px;" width="200" height="120" viewBox="0 0 200 120">
+            <defs><marker id="ah3" markerWidth="12" markerHeight="12" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e01b1b" /></marker></defs>
+            <path id="arrow3Path" class="draw" data-o="0" d="M8,8 Q100,2 178,96" fill="none" stroke="#e01b1b" stroke-width="7" stroke-linecap="round" marker-end="url(#ah3)" />
+          </svg>
+          <div id="ruleChips">
+            <div class="ruleChip" data-i="0">1 &middot; THE CHECK</div>
+            <div class="ruleChip" data-i="1">2 &middot; THE MAP</div>
+            <div class="ruleChip" data-i="2">3 &middot; THE WORD</div>
+            <div class="ruleChip" data-i="3">4 &middot; THE WIDENING</div>
+            <div class="ruleChip" data-i="4">5 &middot; THE BILL</div>
+          </div>
+          <div id="gridNums" style="opacity:0;" data-layout-allow-occlusion>
+            <div id="year1811">1811</div>
+            <div id="avenues">12 AVENUES, 155 STREETS</div>
+            <div class="anno">for cars that did not exist yet</div>
+          </div>
+        </div>
+
+        <!-- BEAT 4 (20-27s): 4.2 million miles + long road -->
+        <div class="heroPane hidden" id="b4">
+          <div id="proofNum">0.0</div>
+          <div id="proofUnit">MILLION MILES</div>
+          <div id="proofSub">OF PUBLIC ROADS</div>
+          <svg id="roadSvg" style="position:absolute; left:60px; bottom:90px;" width="1280" height="150" viewBox="0 0 1280 150">
+            <g fill="none" stroke="#111111" stroke-width="6" stroke-linecap="round">
+              <line class="draw" data-o="0" x1="0" y1="20" x2="1280" y2="20" />
+              <line class="draw" data-o="1" x1="0" y1="130" x2="1280" y2="130" />
+            </g>
+            <g fill="none" stroke="#999999" stroke-width="3">
+              <line class="draw" data-o="2" x1="200" y1="0" x2="200" y2="150" />
+              <line class="draw" data-o="3" x1="520" y1="0" x2="520" y2="150" />
+              <line class="draw" data-o="4" x1="840" y1="0" x2="840" y2="150" />
+              <line class="draw" data-o="5" x1="1120" y1="0" x2="1120" y2="150" />
+            </g>
+            <line id="roadDash" x1="0" y1="75" x2="1280" y2="75" stroke="#111111" stroke-width="5" stroke-dasharray="46 34" />
+            <circle id="roadCar" cx="30" cy="75" r="14" fill="#e01b1b" stroke="#ffffff" stroke-width="3" opacity="0" />
+          </svg>
+          <div class="anno" id="anno4" style="left:40px; bottom:16px;">the car still<br />comes first</div>
+          <svg class="annoArrow" id="arrow4" style="left:300px; bottom:24px;" width="180" height="110" viewBox="0 0 180 110">
+            <defs><marker id="ah4" markerWidth="12" markerHeight="12" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e01b1b" /></marker></defs>
+            <path id="arrow4Path" class="draw" data-o="0" d="M8,102 Q90,100 158,16" fill="none" stroke="#e01b1b" stroke-width="7" stroke-linecap="round" marker-end="url(#ah4)" />
+          </svg>
+        </div>
+
+        <!-- BEAT 5 (27-30s): CTA card -->
+        <div class="heroPane hidden" id="b5">
+          <div id="ctaTomorrow">TOMORROW</div>
+          <svg id="swoosh" style="margin: 18px auto 0;" width="700" height="44" viewBox="0 0 700 44">
+            <path class="draw" data-o="0" d="M10,22 Q350,42 690,12" fill="none" stroke="#e01b1b" stroke-width="7" stroke-linecap="round" />
+          </svg>
+          <div id="ctaCountry">THE COUNTRY THAT FIXED IT</div>
+          <div class="anno" id="ctaNote">if your street looks different now</div>
+        </div>
+      </div>
+
+      <div id="captionBar" class="hidden"></div>
+    </div>
+    <script>
+      // The Urban Grid — 30s ATM test, UPE LAYOUT (not the Grid 3D night look).
+      // White background, big black title top-centre, Now/Next mini-map circles
+      // top corners, one black-framed hero visual, red handwritten-style
+      // annotations + red arrows. Pure function of timeline time t via hf-seek.
+      // No rAF, no timers, no Math.random, no network. Deterministic.
+      // Script (94 words, verified wc -w): hook 0-3, numbers 3-10, rules 10-20,
+      // proof 20-27, CTA 27-30. Subtitle is burned in later from the ASS file;
+      // the scene captionBar stays hidden so text never doubles.
+      const el = (id) => document.getElementById(id);
+      const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+      const easeOutCubic = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
+      const easeOutBack = (k) => { const c = 1.70158; const q = clamp(k, 0, 1) - 1; return 1 + (c + 1) * q * q * q + c * q * q; };
+      const show = (id) => el(id).classList.remove('hidden');
+      const hide = (id) => el(id).classList.add('hidden');
+
+      // ---------- Now/Next mini-map patterns (fixed coordinates, no random) ----------
+      const BG = '<rect x="0" y="0" width="196" height="196" fill="#f2ede3"/>';
+      const PATTERNS = {
+        organic: BG +
+          '<polygon points="20,30 90,20 110,80 40,95" fill="#d9d3c3"/>' +
+          '<polygon points="120,110 185,100 190,170 130,185" fill="#d9d3c3"/>' +
+          '<g fill="none" stroke="#111111" stroke-width="6" stroke-linecap="round">' +
+          '<path d="M10,150 C60,120 50,70 110,60 S170,90 190,40"/>' +
+          '<path d="M30,190 C80,150 120,170 190,140"/>' +
+          '<path d="M100,10 C90,80 140,120 120,190"/>' +
+          '<path d="M10,60 C50,90 90,80 130,110"/></g>',
+        grid: BG +
+          '<rect x="28" y="28" width="52" height="52" fill="#ddd6c4"/>' +
+          '<rect x="112" y="28" width="52" height="52" fill="#ddd6c4"/>' +
+          '<rect x="28" y="112" width="52" height="52" fill="#ddd6c4"/>' +
+          '<rect x="112" y="112" width="52" height="52" fill="#ddd6c4"/>' +
+          '<g stroke="#111111" stroke-width="6">' +
+          '<line x1="20" y1="8" x2="20" y2="188"/><line x1="95" y1="8" x2="95" y2="188"/><line x1="170" y1="8" x2="170" y2="188"/>' +
+          '<line x1="8" y1="20" x2="188" y2="20"/><line x1="8" y1="95" x2="188" y2="95"/><line x1="8" y1="170" x2="188" y2="170"/></g>',
+        dense: BG +
+          '<g stroke="#111111" stroke-width="5">' +
+          '<line x1="12" y1="8" x2="12" y2="188"/><line x1="44" y1="8" x2="44" y2="188"/><line x1="76" y1="8" x2="76" y2="188"/>' +
+          '<line x1="108" y1="8" x2="108" y2="188"/><line x1="140" y1="8" x2="140" y2="188"/><line x1="172" y1="8" x2="172" y2="188"/>' +
+          '<line x1="8" y1="12" x2="188" y2="12"/><line x1="8" y1="44" x2="188" y2="44"/><line x1="8" y1="76" x2="188" y2="76"/>' +
+          '<line x1="8" y1="108" x2="188" y2="108"/><line x1="8" y1="140" x2="188" y2="140"/><line x1="8" y1="172" x2="188" y2="172"/></g>' +
+          '<line x1="8" y1="188" x2="188" y2="8" stroke="#111111" stroke-width="5"/>',
+        linear: BG +
+          '<rect x="20" y="110" width="156" height="60" fill="#ddd6c4"/>' +
+          '<g stroke="#111111" stroke-linecap="round">' +
+          '<line x1="8" y1="98" x2="188" y2="98" stroke-width="10"/>' +
+          '<line x1="60" y1="40" x2="60" y2="160" stroke-width="5"/>' +
+          '<line x1="130" y1="40" x2="130" y2="160" stroke-width="5"/>' +
+          '<path d="M20,170 C60,150 90,180 140,160" fill="none" stroke-width="5"/></g>',
+        cta: BG +
+          '<circle cx="98" cy="98" r="62" fill="none" stroke="#111111" stroke-width="6"/>' +
+          '<path d="M70,98 L126,98 M104,74 L128,98 L104,122" fill="none" stroke="#111111" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>',
+      };
+
+      const BEATS = [
+        { start: 0, end: 3, title: 'NOT BUILT FOR YOU', fs: 104, now: 'organic', next: 'grid', pane: 'b1' },
+        { start: 3, end: 10, title: '3.3 TRILLION MILES', fs: 104, now: 'grid', next: 'dense', pane: 'b2' },
+        { start: 10, end: 20, title: 'FIVE RULES WROTE YOUR STREET', fs: 74, now: 'dense', next: 'linear', pane: 'b3' },
+        { start: 20, end: 27, title: '4.2 MILLION MILES', fs: 104, now: 'linear', next: 'cta', pane: 'b4' },
+        { start: 27, end: 30, title: 'SUBSCRIBE', fs: 110, now: 'linear', next: 'organic', pane: 'b5' },
+      ];
+      const PANES = ['b1', 'b2', 'b3', 'b4', 'b5'];
+
+      // ---------- Stroke-draw prep: dasharray = path length ----------
+      document.querySelectorAll('.draw, .gline').forEach((n) => {
+        try {
+          const len = n.getTotalLength();
+          n.dataset.len = String(len);
+          n.style.strokeDasharray = String(len);
+          n.style.strokeDashoffset = String(len);
+        } catch (e) { /* non-geometry node: leave as-is */ }
+      });
+      function drawFrac(node, frac) {
+        const len = parseFloat(node.dataset.len || '0');
+        if (!len) return;
+        node.style.strokeDashoffset = String(len * (1 - clamp(frac, 0, 1)));
+      }
+      function drawStagger(node, lt, start, span) {
+        const o = parseInt(node.dataset.o || '0', 10);
+        drawFrac(node, clamp((lt - start - o * 0.22) / span, 0, 1));
+      }
+
+      let curBeat = -1;
+      function setNav(b) {
+        el('nowSvg').innerHTML = PATTERNS[b.now];
+        el('nextSvg').innerHTML = PATTERNS[b.next];
+      }
+
+      // ---------- renderAt: the whole video is a pure function of t ----------
+      function renderAt(t) {
+        t = clamp(t, 0, 29.999);
+        let bi = 0;
+        for (let i = 0; i < BEATS.length; i++) { if (t >= BEATS[i].start) bi = i; }
+        const beat = BEATS[bi];
+        const lt = t - beat.start;
+        const titleEl = el('title');
+
+        if (bi !== curBeat) {
+          curBeat = bi;
+          titleEl.textContent = beat.title;
+          titleEl.style.fontSize = beat.fs + 'px';
+          setNav(beat);
+          PANES.forEach((p) => (p === beat.pane ? show(p) : hide(p)));
+        }
+        // Title entrance (fade + small rise, no zoom).
+        const tk = easeOutCubic(clamp(lt / 0.35, 0, 1));
+        titleEl.style.opacity = String(tk);
+        titleEl.style.transform = 'translateY(' + ((1 - tk) * -18).toFixed(1) + 'px)';
+
+        if (bi === 0) {
+          document.querySelectorAll('#b1 .draw').forEach((n) => drawStagger(n, lt, 0.2, 0.9));
+          el('anno1').style.opacity = String(clamp((lt - 0.8) / 0.5, 0, 1));
+          el('arrow1').style.opacity = String(clamp((lt - 0.8) / 0.5, 0, 1));
+        } else if (bi === 1) {
+          const v = 3.3 * easeOutCubic((t - 3) / 5);
+          el('countNum').textContent = v.toFixed(1) + ' TRILLION';
+          el('barFill').style.width = (91.5 * easeOutCubic((t - 3.5) / 5.5)).toFixed(1) + '%';
+          el('barPill').style.opacity = String(clamp((lt - 1.5) / 0.5, 0, 1));
+        } else if (bi === 2) {
+          document.querySelectorAll('#gridSvg .gline').forEach((n) => {
+            const o = parseInt(n.dataset.o || '0', 10);
+            const start = o < 9 ? 0.3 + o * 0.14 : 0.8 + (o - 9) * 0.12;
+            drawFrac(n, clamp((lt - start) / 0.5, 0, 1));
+          });
+          drawFrac(el('broadway'), clamp((lt - 4.5) / 1.3, 0, 1));
+          document.querySelectorAll('.ruleChip').forEach((c) => {
+            const i = parseInt(c.dataset.i || '0', 10);
+            const k = easeOutBack(clamp((lt - 0.8 - i * 1.0) / 0.45, 0, 1));
+            c.style.opacity = String(clamp((lt - 0.8 - i * 1.0) / 0.3, 0, 1));
+            c.style.transform = 'translateY(' + ((1 - k) * 26).toFixed(1) + 'px)';
+          });
+          const phB = clamp((lt - 6) / 0.6, 0, 1);
+          el('gridNums').style.opacity = String(phB);
+          // 1811 counts up across the phase-B tail so the frame never sits
+          // still (dead-stretch fix): 0 -> 1811 over lt 6-9.5, then holds.
+          el('year1811').textContent = String(Math.round(1811 * easeOutCubic((lt - 6) / 3.5)));
+          const anno3k = clamp((lt - 0.5) / 0.5, 0, 1) * (1 - clamp((lt - 5.7) / 0.6, 0, 1));
+          el('anno3').style.opacity = String(anno3k);
+          el('arrow3').style.opacity = String(anno3k);
+          drawFrac(el('arrow3Path'), clamp((lt - 0.5) / 0.9, 0, 1));
+        } else if (bi === 3) {
+          const v = 4.2 * easeOutCubic((t - 20) / 3);
+          el('proofNum').textContent = v.toFixed(1);
+          document.querySelectorAll('#roadSvg .draw').forEach((n) => drawStagger(n, lt, 0.2, 1.1));
+          el('roadDash').style.opacity = String(clamp((lt - 1.0) / 0.8, 0, 1));
+          // Red car dot drives along the road once the road is drawn, so the
+          // beat-4 tail never sits still (dead-stretch fix).
+          const carK = clamp((lt - 3.1) / 3.8, 0, 1);
+          const car = el('roadCar');
+          car.setAttribute('cx', String(30 + 1220 * carK));
+          car.setAttribute('opacity', String(lt >= 3.1 ? 1 : 0));
+          el('anno4').style.opacity = String(clamp((lt - 2.5) / 0.6, 0, 1));
+          el('arrow4').style.opacity = String(clamp((lt - 2.5) / 0.6, 0, 1));
+          drawFrac(el('arrow4Path'), clamp((lt - 2.5) / 0.9, 0, 1));
+        } else {
+          drawFrac(document.querySelector('#swoosh .draw'), clamp((lt - 0.3) / 1.3, 0, 1));
+          el('ctaNote').style.opacity = String(clamp((lt - 0.5) / 0.5, 0, 1));
+        }
+      }
+
+      renderAt(0);
+
+      window.addEventListener('hf-seek', (e) => {
+        renderAt(e.detail.time);
+      });
+
+      // Root timeline (empty, paused): the scene is driven by hf-seek.
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines = window.__timelines || {};
+      window.__timelines['main'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
