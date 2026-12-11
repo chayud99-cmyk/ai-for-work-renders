@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orbit Explained #4 — Earth Has a Secret Second Moon (Almost)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html,body{margin:0;padding:0;background:#04121e;overflow:hidden}
+  #stage{position:fixed;inset:0}
+  canvas{display:block}
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="main" data-start="0" data-duration="37.45"
+     data-width="1080" data-height="1920" data-fps="30">
+  <canvas id="scene" class="clip" data-layout-allow-overflow data-start="0"
+          data-duration="37.45" data-track-index="0"></canvas>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script>
+// Orbit Explained #4 — quasi-moon 2025 PN7. Canvas 2D, pure function of t
+// via hf-seek. No Math.random/Date.now/rAF/timers. Seeded mulberry32.
+// Palette (fresh vs #3 gold-on-black): deep teal-indigo, cyan, lime.
+const W=1080,H=1920,DUR=37.45;
+const cv=document.getElementById('scene');cv.width=W;cv.height=H;
+const ctx=cv.getContext('2d');
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const rng=mulberry32(2025);
+const STARS=[];for(let i=0;i<260;i++)STARS.push({x:rng()*W,y:rng()*H,r:0.8+rng()*2.2,p:rng()*6.28,s:0.4+rng()*1.4});
+const DUST=[];for(let i=0;i<70;i++)DUST.push({x:rng()*W,y:rng()*H,r:1+rng()*3,v:6+rng()*16,p:rng()*6.28});
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const seg=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const ease=x=>1-Math.pow(1-x,3);
+const easeIO=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
+const CY='#39d5e8',LI='#b6f09c',WH='#f4fbff',AM='#ffd166';
+
+function bg(t){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#03101c');g.addColorStop(.55,'#06283d');g.addColorStop(1,'#04121e');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // nebula blobs drifting slowly (translation only, no zoom)
+  for(let i=0;i<3;i++){
+    const x=200+i*340+Math.sin(t*.11+i*2.1)*40, y=420+i*520+Math.cos(t*.09+i)*36;
+    const rg=ctx.createRadialGradient(x,y,0,x,y,430);
+    rg.addColorStop(0,i===1?'rgba(57,213,232,.13)':'rgba(80,120,255,.11)');
+    rg.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=rg;ctx.fillRect(0,0,W,H);
+  }
+  for(const s of STARS){
+    const tw=.45+.55*Math.abs(Math.sin(t*s.s+s.p));
+    ctx.globalAlpha=tw;ctx.fillStyle='#dff4ff';
+    ctx.beginPath();ctx.arc(s.x,(s.y+t*4)%H,s.r,0,6.29);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  for(const d of DUST){
+    ctx.globalAlpha=.16+.14*Math.sin(t+d.p);ctx.fillStyle=CY;
+    ctx.beginPath();ctx.arc(d.x,(d.y+t*d.v)%H,d.r,0,6.29);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+function earth(x,y,r,t){
+  const g=ctx.createRadialGradient(x-r*.4,y-r*.4,r*.1,x,y,r);
+  g.addColorStop(0,'#7fd4ff');g.addColorStop(.55,'#1f7fd0');g.addColorStop(1,'#0a3a6e');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,6.29);ctx.fill();
+  ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,6.29);ctx.clip();
+  ctx.fillStyle='rgba(90,220,150,.75)';
+  for(let i=0;i<5;i++){
+    const a=t*.25+i*1.37, cx=x+Math.cos(a)*r*.55, cy=y+Math.sin(a*1.3+i)*r*.45;
+    ctx.beginPath();ctx.ellipse(cx,cy,r*.34,r*.18,a,0,6.29);ctx.fill();
+  }
+  ctx.fillStyle='rgba(255,255,255,.35)';
+  for(let i=0;i<4;i++){
+    const a=-t*.4+i*1.7;
+    ctx.beginPath();ctx.ellipse(x+Math.cos(a)*r*.6,y+Math.sin(a)*r*.55,r*.4,r*.1,a,0,6.29);ctx.fill();
+  }
+  ctx.restore();
+  ctx.strokeStyle='rgba(127,212,255,.8)';ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(x,y,r+5+Math.sin(t*2)*2,0,6.29);ctx.stroke();
+}
+function moon(x,y,r){
+  const g=ctx.createRadialGradient(x-r*.4,y-r*.4,r*.1,x,y,r);
+  g.addColorStop(0,'#f2f2f2');g.addColorStop(1,'#8a8f98');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,6.29);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.18)';
+  [[-.3,-.2,.22],[.25,.3,.16],[.1,-.45,.13]].forEach(c=>{
+    ctx.beginPath();ctx.arc(x+c[0]*r,y+c[1]*r,c[2]*r,0,6.29);ctx.fill();});
+}
+function asteroid(x,y,r,t,glow){
+  if(glow){const g=ctx.createRadialGradient(x,y,0,x,y,r*4.2);
+    g.addColorStop(0,'rgba(182,240,156,.55)');g.addColorStop(1,'rgba(182,240,156,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r*4.2,0,6.29);ctx.fill();}
+  ctx.save();ctx.translate(x,y);ctx.rotate(t*.9);
+  ctx.fillStyle='#cfe8b8';ctx.strokeStyle=LI;ctx.lineWidth=3;
+  ctx.beginPath();
+  const pts=[[.95,.1],[.55,.8],[-.15,.95],[-.85,.45],[-1,-.25],[-.4,-.9],[.4,-.85],[.9,-.4]];
+  pts.forEach((p,i)=>i?ctx.lineTo(p[0]*r,p[1]*r):ctx.moveTo(p[0]*r,p[1]*r));
+  ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+}
+function ring(x,y,rx,ry,color,width,alpha,dash){
+  ctx.save();ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=width;
+  if(dash)ctx.setLineDash(dash);
+  ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,6.29);ctx.stroke();ctx.restore();
+}
+function text(str,x,y,size,color,align,weight,alpha,spacing){
+  ctx.save();ctx.globalAlpha=alpha==null?1:alpha;
+  ctx.font=(weight||800)+' '+size+'px Arial, sans-serif';
+  ctx.textAlign=align||'center';ctx.textBaseline='middle';
+  if(spacing&&'letterSpacing' in ctx)ctx.letterSpacing=spacing+'px';
+  ctx.shadowColor='rgba(0,0,0,.65)';ctx.shadowBlur=14;ctx.shadowOffsetY=4;
+  ctx.fillStyle=color;ctx.fillText(str,x,y);ctx.restore();
+}
+function label(str,x,y,color,alpha){
+  ctx.save();ctx.globalAlpha=alpha;ctx.font='700 40px Arial, sans-serif';
+  const w=ctx.measureText(str).width+44;
+  ctx.fillStyle='rgba(4,26,40,.82)';ctx.strokeStyle=color;ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.roundRect(x-w/2,y-34,w,68,34);ctx.fill();ctx.stroke();
+  ctx.restore();text(str,x,y+2,40,color,'center',700,alpha);
+}
+function headline(lines,t,a,b,y,color){
+  const p=ease(seg(t,a,a+.45)), out=1-seg(t,b-.3,b);
+  lines.forEach((ln,i)=>{
+    text(ln,90+(1-p)*-60,y+i*104,92,color||WH,'left',900,p*out,1);
+  });
+  // lime slash
+  ctx.save();ctx.globalAlpha=p*out;ctx.fillStyle=LI;
+  ctx.fillRect(92,y-78,14,lines.length*104-24);ctx.restore();
+}
+
+function frame(t){
+  bg(t);
+  const CX=540, CYc=880;
+  // ---- orbit geometry shared across beats ----
+  const ang=t*.55;                       // Earth around Sun (diagram)
+  const sunX=CX, sunY=560;
+  // Beat windows (narration sentence boundaries, Whisper-measured)
+  // hook 0-1.88 | almost 2.34-3.0 | discovery 3.74-12.16 | faint 12.76-14.9
+  // not-orbit 15.42-16.68 | sun 17.1-20.4 | looks 20.74-22.62
+  // 60+60 23.16-27.84 | drift 28.22-34.5 | CTA 35-37.45
+
+  if(t<15.42){
+    // Earth centre stage, Moon orbiting, asteroid quasi-looping Earth
+    const ex=CX, ey=CYc+40;
+    ring(ex,ey,300,300,'rgba(160,200,230,.35)',2.5,1,[8,12]);
+    const ma=ang*2.2+1.2;
+    moon(ex+Math.cos(ma)*300,ey+Math.sin(ma)*300,44);
+    earth(ex,ey,150,t);
+    // asteroid: appears at hook, loops Earth in wide ellipse
+    const ap=ease(seg(t,.5,1.6));
+    const aa=t*.8+2.6;
+    const ax=ex+Math.cos(aa)*430, ay=ey+Math.sin(aa)*330;
+    ring(ex,ey,430,330,'rgba(182,240,156,.5)',3,ap,[3,10]);
+    if(ap>0)asteroid(ax,ay,34*ap+6,t,true);
+    if(t<2.34)headline(['A SECRET','SECOND MOON?'],t,0,2.34,330);
+    if(t>=1.88&&t<3.74){
+      headline(['WELL...','ALMOST.'],t,1.95,3.74,330,AM);
+      ring(ax,ay,86,86,AM,5,ease(seg(t,2.1,2.5))*(1-seg(t,3.3,3.74)));
+    }
+    if(t>=3.74&&t<12.76){
+      headline(['FOUND IN','AUGUST 2025'],t,3.8,8.2,330);
+      // telescope sweep beam
+      const sw=seg(t,4.2,7.5), bx=140+sw*800;
+      ctx.save();ctx.globalAlpha=.14*(1-seg(t,7.5,8.2));ctx.fillStyle=CY;
+      ctx.beginPath();ctx.moveTo(bx,1500);ctx.lineTo(ax-60,ay);ctx.lineTo(ax+60,ay);ctx.closePath();ctx.fill();ctx.restore();
+      label('2025 PN7',ax,ay-130,LI,ease(seg(t,6.4,7.0))*(1-seg(t,12.2,12.76)));
+      if(t>=8.2){
+        const n=Math.round(19*ease(seg(t,8.4,10.2)));
+        text(n+'',300,420,210,LI,'center',900,ease(seg(t,8.2,8.7))*(1-seg(t,12.2,12.76)));
+        text('METERS WIDE',300,560,58,WH,'center',800,ease(seg(t,8.6,9.1))*(1-seg(t,12.2,12.76)),2);
+        // size comparison bar vs bus silhouette
+        const bp=ease(seg(t,9.4,10.4))*(1-seg(t,12.2,12.76));
+        ctx.save();ctx.globalAlpha=bp;ctx.fillStyle='rgba(57,213,232,.85)';
+        ctx.beginPath();ctx.roundRect(620,470,300,86,18);ctx.fill();
+        ctx.fillStyle='#04263a';
+        [680,860].forEach(x=>{ctx.beginPath();ctx.arc(x,562,26,0,6.29);ctx.fill();});
+        ctx.restore();
+        text('ABOUT ONE BUS',770,640,44,CY,'center',700,bp,1);
+      }
+    }
+    if(t>=12.76){
+      headline(['TOO SMALL','TO SEE'],t,12.8,15.42,330);
+      // magnifier ring chasing the faint dot
+      ring(ax,ay,120,120,CY,4,.9,[14,10]);
+      text('19 m',ax,ay-170,52,CY,'center',800,.95);
+    }
+  }
+  else if(t<23.16){
+    // top-down Sun system: Earth + asteroid same 1:1 rhythm
+    const g=ctx.createRadialGradient(sunX,sunY,0,sunX,sunY,240);
+    g.addColorStop(0,'rgba(255,209,102,.95)');g.addColorStop(.35,'rgba(255,170,60,.55)');
+    g.addColorStop(1,'rgba(255,170,60,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(sunX,sunY,240,0,6.29);ctx.fill();
+    ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(sunX,sunY,86,0,6.29);ctx.fill();
+    text('SUN',sunX,sunY+150,44,AM,'center',800,.9,3);
+    ring(sunX,sunY,400,400,'rgba(160,200,230,.4)',2.5,1,[8,12]);
+    const ea=ang+2.2;
+    const ex=sunX+Math.cos(ea)*400, ey=sunY+Math.sin(ea)*400;
+    // asteroid quasi-loop around Earth while both circle the Sun
+    const qa=t*1.7;
+    const ax=ex+Math.cos(qa)*150, ay=ey+Math.sin(qa)*110;
+    ring(ex,ey,150,110,'rgba(182,240,156,.55)',3,1,[3,9]);
+    earth(ex,ey,72,t);
+    asteroid(ax,ay,26,t,true);
+    label('EARTH',ex,ey+140,CY,.95);
+    label('2025 PN7',ax,ay-84,LI,.95);
+    if(t<17.1){
+      headline(['IT DOES NOT','ORBIT EARTH'],t,15.42,17.1,1320,'#ff8f8f');
+      // red X over a fake Earth-orbit circle
+      const xp=ease(seg(t,15.7,16.1));
+      ctx.save();ctx.strokeStyle='#ff6b6b';ctx.lineWidth=16;ctx.lineCap='round';
+      ctx.globalAlpha=xp;
+      ctx.beginPath();
+      ctx.moveTo(ex-90,ey-90);ctx.lineTo(ex-90+180*xp,ey-90+180*xp);
+      ctx.moveTo(ex+90,ey-90);ctx.lineTo(ex+90-180*xp,ey-90+180*xp);
+      ctx.stroke();ctx.restore();
+    }else if(t<20.74){
+      headline(['IT ORBITS','THE SUN'],t,17.15,20.74,1320);
+      text('1 : 1',CX,1180,120,LI,'center',900,ease(seg(t,18.6,19.1))*(1-seg(t,20.3,20.74)));
+      text('SAME RHYTHM AS EARTH',CX,1280,46,WH,'center',700,ease(seg(t,18.9,19.4))*(1-seg(t,20.3,20.74)),2);
+    }else{
+      headline(['FROM HERE, IT','LOOKS LIKE A MOON'],t,20.8,23.16,1320);
+      // Earth POV inset: asteroid circling in a small viewport
+      const ix=820,iy=330;
+      ctx.save();ctx.fillStyle='rgba(4,26,40,.85)';ctx.strokeStyle=CY;ctx.lineWidth=3;
+      ctx.beginPath();ctx.roundRect(ix-150,iy-150,300,300,28);ctx.fill();ctx.stroke();ctx.restore();
+      earth(ix,iy+40,52,t);
+      const pa=t*1.7;
+      asteroid(ix+Math.cos(pa)*105,iy+40+Math.sin(pa)*78,17,t,true);
+      text('EARTH POV',ix,iy-196,40,CY,'center',800,.95,2);
+    }
+  }
+  else if(t<35.0){
+    // timeline 60 + 60, then drift away
+    const ex=CX, ey=760;
+    ring(ex,ey,300,300,'rgba(160,200,230,.35)',2.5,1,[8,12]);
+    const ma=ang*2.2+1.2;
+    moon(ex+Math.cos(ma)*300,ey+Math.sin(ma)*300,42);
+    earth(ex,ey,140,t);
+    const drift=easeIO(seg(t,28.6,34.2));
+    const aa=t*.8+2.6;
+    const rad=430+drift*520;
+    const ax=ex+Math.cos(aa)*rad, ay=ey+Math.sin(aa)*rad*.77-drift*180;
+    ring(ex,ey,430,330,'rgba(182,240,156,.5)',3,1-drift*.8,[3,10]);
+    asteroid(ax,ay,32,t,true);
+    if(t<28.22){
+      headline(['WITH US FOR','60 YEARS'],t,23.2,26.2,330);
+      // timeline bar
+      const bp=ease(seg(t,23.6,24.2));
+      ctx.save();ctx.globalAlpha=bp;
+      ctx.fillStyle='rgba(255,255,255,.14)';
+      ctx.beginPath();ctx.roundRect(140,1230,800,44,22);ctx.fill();
+      ctx.fillStyle=CY;
+      ctx.beginPath();ctx.roundRect(140,1230,400*ease(seg(t,24,25.6)),44,22);ctx.fill();
+      ctx.fillStyle=LI;
+      const w2=400*ease(seg(t,25.8,27.4));
+      if(w2>8){ctx.beginPath();ctx.roundRect(540,1230,w2,44,22);ctx.fill();}
+      ctx.restore();
+      text('60 PAST',340,1160,52,CY,'center',900,bp);
+      text('60 MORE',740,1160,52,LI,'center',900,ease(seg(t,25.8,26.3)));
+      text('128 YEARS TOTAL',CX,1360,48,WH,'center',700,ease(seg(t,26.6,27.1))*(1-seg(t,27.8,28.22)),2);
+    }else{
+      // handful of quasi-moon dots fading in
+      for(let i=0;i<6;i++){
+        const a=i*1.05+t*.3, r=470+((i*67)%90);
+        const dx=ex+Math.cos(a)*r, dy=ey+Math.sin(a)*r*.75;
+        ctx.save();ctx.globalAlpha=.75*ease(seg(t,29.5+i*.25,30.2+i*.25));
+        ctx.fillStyle=i%2?CY:LI;ctx.beginPath();ctx.arc(dx,dy,13,0,6.29);ctx.fill();ctx.restore();
+      }
+      headline(['NOT A MOON.','A STOWAWAY.'],t,31.6,35.0,330,LI);
+      if(t<31.6)headline(['THEN IT','DRIFTS AWAY'],t,28.25,31.6,330);
+    }
+  }
+  else{
+    // CTA settle: Earth + asteroid, calm, no text card (subtitle carries CTA)
+    const ex=CX,ey=CYc;
+    ring(ex,ey,300,300,'rgba(160,200,230,.35)',2.5,1,[8,12]);
+    const ma=ang*2.2+1.2;
+    moon(ex+Math.cos(ma)*300,ey+Math.sin(ma)*300,44);
+    earth(ex,ey,150,t);
+    const aa=t*.8+2.6;
+    ring(ex,ey,430,330,'rgba(182,240,156,.5)',3,1,[3,10]);
+    asteroid(ex+Math.cos(aa)*430,ey+Math.sin(aa)*330,34,t,true);
+    const pulse=.6+.4*Math.sin(t*3);
+    ctx.save();ctx.globalAlpha=pulse;ctx.strokeStyle=LI;ctx.lineWidth=5;
+    ctx.beginPath();ctx.arc(ex,ey,205+Math.sin(t*3)*10,0,6.29);ctx.stroke();ctx.restore();
+  }
+  // vignette
+  const vg=ctx.createRadialGradient(CX,H/2,H*.32,CX,H/2,H*.72);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.5)');
+  ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+}
+window.addEventListener('hf-seek',(e)=>{frame(e.detail.time);});
+frame(0);
+const tl=gsap.timeline({paused:true});
+window.__timelines=window.__timelines||{};
+window.__timelines['main']=tl;
+</script>
+</body>
+</html>
