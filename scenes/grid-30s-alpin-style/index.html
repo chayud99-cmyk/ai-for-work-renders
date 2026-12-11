@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        margin: 0; width: 1920px; height: 1080px; overflow: hidden;
+        background: #061022; font-family: Arial, Helvetica, sans-serif;
+      }
+      #root { width: 100%; height: 100%; position: relative; background: #061022; overflow: hidden; }
+
+      /* ============ AMBER GRIDLINE — Alpin's own visual system ============
+         Full-bleed real photo, cinematic navy grade, drifting gridlines over
+         the real city, amber brand accent, navy data cards, vertical
+         progress rail. No white page, no framed photo, no red marker. */
+      .pane { position: absolute; inset: 0; overflow: hidden; will-change: opacity, transform; }
+      .pane img.photo {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        object-fit: cover; display: block; will-change: transform;
+      }
+      .grade {
+        position: absolute; inset: 0;
+        background: linear-gradient(98deg, rgba(5,14,32,0.90) 0%, rgba(5,14,32,0.62) 40%, rgba(5,14,32,0.10) 72%, rgba(5,14,32,0.28) 100%);
+      }
+      .scrimBottom {
+        position: absolute; left: 0; right: 0; bottom: 0; height: 320px;
+        background: linear-gradient(180deg, rgba(4,10,24,0) 0%, rgba(4,10,24,0.94) 78%);
+      }
+      .vignette {
+        position: absolute; inset: 0;
+        background: radial-gradient(120% 90% at 50% 42%, rgba(0,0,0,0) 55%, rgba(3,8,20,0.55) 100%);
+      }
+      #gridlines {
+        position: absolute; left: -180px; top: -180px; width: 2280px; height: 1440px;
+        background:
+          repeating-linear-gradient(90deg, rgba(255,255,255,0.13) 0 1px, rgba(255,255,255,0) 1px 120px),
+          repeating-linear-gradient(0deg, rgba(255,255,255,0.13) 0 1px, rgba(255,255,255,0) 1px 120px);
+        z-index: 6; pointer-events: none; will-change: transform;
+      }
+      /* Amber route line that draws itself across the city */
+      #route { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+
+      /* ---- Chrome: grid glyph + kicker (top left), progress rail (right) ---- */
+      #chrome { position: absolute; left: 64px; top: 52px; z-index: 20; display: flex; align-items: center; gap: 22px; }
+      #glyph { width: 52px; height: 52px; flex: none; }
+      #kicker { color: #ffffff; font-size: 30px; font-weight: 900; letter-spacing: 7px; }
+      #kicker b { color: #ffb31a; font-weight: 900; }
+      #railWrap { position: absolute; right: 58px; top: 196px; width: 26px; height: 660px; z-index: 20; }
+      #railTrack { position: absolute; left: 11px; top: 0; width: 4px; height: 100%; background: rgba(255,255,255,0.28); border-radius: 2px; }
+      #railFill { position: absolute; left: 11px; top: 0; width: 4px; height: 0%; background: #ffb31a; border-radius: 2px; }
+      .railDot {
+        position: absolute; left: 4px; width: 18px; height: 18px; border-radius: 50%;
+        background: #061022; border: 3px solid rgba(255,255,255,0.55);
+      }
+      .railDot.on { background: #ffb31a; border-color: #ffb31a; }
+      #railNum {
+        position: absolute; right: 44px; top: 872px; z-index: 20; color: #ffffff;
+        font-size: 30px; font-weight: 900; letter-spacing: 3px; text-align: right;
+      }
+      #railNum b { color: #ffb31a; }
+
+      /* ---- Typography ---- */
+      .headline { position: absolute; left: 110px; z-index: 10; color: #ffffff; font-weight: 900; line-height: 0.98; letter-spacing: -1px; }
+      .headline .amber { color: #ffb31a; }
+      .slash {
+        position: absolute; width: 16px; background: #ffb31a; z-index: 10;
+        transform: skewX(-14deg); transform-origin: top left;
+      }
+      .label { color: #dbe6f7; font-weight: 700; letter-spacing: 8px; }
+      .bigNum { color: #ffb31a; font-weight: 900; line-height: 0.95; letter-spacing: -2px; text-shadow: 0 6px 34px rgba(0,0,0,0.55); }
+      .card {
+        position: absolute; z-index: 11; background: rgba(7,17,38,0.88);
+        border-left: 8px solid #ffb31a; padding: 26px 34px; color: #ffffff;
+        box-shadow: 0 18px 50px rgba(0,0,0,0.45);
+      }
+      .card .cardTitle { font-size: 44px; font-weight: 900; letter-spacing: 1px; line-height: 1.12; }
+      .card .cardSub { font-size: 29px; font-weight: 700; color: #c9d8f2; letter-spacing: 2px; margin-top: 10px; line-height: 1.3; }
+      .leader { position: absolute; z-index: 9; }
+
+      /* Beat 2 bar */
+      #barTrack { width: 1000px; height: 28px; background: rgba(255,255,255,0.22); margin-top: 30px; position: relative; }
+      #barFill { height: 100%; width: 0%; background: #ffb31a; }
+      #barTick { position: absolute; top: -10px; width: 4px; height: 48px; background: #ffffff; }
+
+      /* Beat 3 rule chips: vertical navy stack */
+      .chip {
+        position: absolute; left: 110px; width: 560px; height: 66px; z-index: 11;
+        background: rgba(7,17,38,0.88); border-left: 8px solid rgba(255,255,255,0.35);
+        display: flex; align-items: center; padding: 0 28px; color: #ffffff;
+        font-size: 34px; font-weight: 900; letter-spacing: 3px; white-space: nowrap;
+        box-shadow: 0 14px 40px rgba(0,0,0,0.4);
+      }
+      .chip b { color: #ffb31a; margin-right: 22px; }
+
+      /* Beat 5 subscribe pill */
+      #subPill {
+        position: absolute; z-index: 11; background: #ffb31a; color: #081226;
+        font-size: 42px; font-weight: 900; letter-spacing: 5px;
+        padding: 24px 54px; border-radius: 999px; box-shadow: 0 18px 50px rgba(0,0,0,0.5);
+      }
+
+      /* Amber wipe between beats */
+      #wipe {
+        position: absolute; top: -80px; bottom: -80px; width: 300px; z-index: 30;
+        background: linear-gradient(90deg, rgba(255,179,26,0) 0%, rgba(255,179,26,0.92) 45%, rgba(255,179,26,0.92) 55%, rgba(255,179,26,0) 100%);
+        transform: skewX(-14deg); opacity: 0; pointer-events: none; will-change: transform, opacity;
+      }
+      #captionBar { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="30" data-width="1920" data-height="1080" data-fps="30">
+
+      <!-- BEAT 1 (0-3s): Venice aerial, full bleed -->
+      <div class="pane" id="b1">
+        <img class="photo" id="photo1" src="assets/photos/b1-venice.jpg" alt="Aerial photo of Venice, an organic street pattern" />
+        <div class="grade"></div><div class="vignette"></div><div class="scrimBottom"></div>
+        <div class="slash" id="slash1" style="left:64px; top:516px; height:272px;"></div>
+        <div class="headline" id="head1" style="top:512px; font-size:132px;">NOT BUILT<br /><span class="amber">FOR YOU.</span></div>
+        <svg class="leader" id="lead1" style="left:1010px; top:330px;" width="300" height="180" viewBox="0 0 300 180">
+          <path class="draw" d="M292,26 L60,150" fill="none" stroke="#ffb31a" stroke-width="4" />
+          <circle cx="52" cy="156" r="11" fill="none" stroke="#ffb31a" stroke-width="5" />
+          <circle cx="52" cy="156" r="3.5" fill="#ffb31a" />
+        </svg>
+        <div class="card" id="card1" style="left:1240px; top:238px; width:520px;">
+          <div class="cardTitle">IT WAS BUILT<br />FOR THE CAR.</div>
+          <div class="cardSub">ONE PATTERN, COPIED EVERYWHERE</div>
+        </div>
+      </div>
+
+      <!-- BEAT 2 (3-10s): I-405 traffic, full bleed, count-up + bar -->
+      <div class="pane" id="b2">
+        <img class="photo" id="photo2" src="assets/photos/b2-i405.jpg" style="object-position:center 55%;" alt="Real photo of dense traffic on Interstate 405, Los Angeles" />
+        <div class="grade"></div><div class="vignette"></div><div class="scrimBottom"></div>
+        <div class="slash" id="slash2" style="left:64px; top:150px; height:216px;"></div>
+        <div class="headline" id="head2" style="top:146px; font-size:112px;">AMERICA<br /><span class="amber">DRIVES.</span></div>
+        <div style="position:absolute; left:110px; top:428px; z-index:10;">
+          <div><span class="bigNum" id="countNum" style="font-size:196px;">0.0</span>
+               <span style="color:#ffffff; font-size:88px; font-weight:900; letter-spacing:1px;"> TRILLION</span></div>
+          <div class="label" style="font-size:36px; margin-top:14px;">MILES DRIVEN IN 2024</div>
+          <div id="barTrack"><div id="barFill"></div><div id="barTick" style="left:91.5%;"></div></div>
+          <div id="barLabel" style="color:#ffffff; font-size:38px; font-weight:900; letter-spacing:2px; margin-top:22px;">
+            <span style="color:#ffb31a;">91.5%</span> OF EVERY TRIP WAS BY CAR
+          </div>
+        </div>
+      </div>
+
+      <!-- BEAT 3 (10-20s): ISS Manhattan grid, rule stack, then 1811 -->
+      <div class="pane" id="b3">
+        <img class="photo" id="photo3" src="assets/photos/b3-iss-nyc.jpg" alt="Real ISS photo of the Manhattan street grid from space" />
+        <div class="grade"></div><div class="vignette"></div><div class="scrimBottom"></div>
+        <div id="phaseA">
+          <div class="slash" id="slash3" style="left:64px; top:140px; height:196px;"></div>
+          <div class="headline" id="head3" style="top:136px; font-size:100px;">FIVE RULES<br /><span class="amber">WROTE YOUR STREET</span></div>
+          <div class="chip" data-i="0" style="top:392px;"><b>01</b>THE CHECK</div>
+          <div class="chip" data-i="1" style="top:474px;"><b>02</b>THE MAP</div>
+          <div class="chip" data-i="2" style="top:556px;"><b>03</b>THE WORD</div>
+          <div class="chip" data-i="3" style="top:638px;"><b>04</b>THE WIDENING</div>
+          <div class="chip" data-i="4" style="top:720px;"><b>05</b>THE BILL</div>
+        </div>
+        <div id="phaseB" style="opacity:0;">
+          <div class="slash" style="left:64px; top:236px; height:330px;"></div>
+          <div style="position:absolute; left:110px; top:224px; z-index:10;">
+            <div class="bigNum" id="year1811" style="font-size:300px;">0</div>
+            <div style="color:#ffffff; font-size:58px; font-weight:900; letter-spacing:3px; margin-top:8px;">12 AVENUES &middot; 155 STREETS</div>
+          </div>
+          <div class="card" id="card3" style="left:110px; top:742px; width:760px;">
+            <div class="cardTitle">FOR CARS THAT DID NOT EXIST YET.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BEAT 4 (20-27s): interchange aerial, proof number -->
+      <div class="pane" id="b4">
+        <img class="photo" id="photo4" src="assets/photos/b4-interchange.jpg" style="object-position:center 40%;" alt="Real aerial photo of a highway interchange" />
+        <div class="grade"></div><div class="vignette"></div><div class="scrimBottom"></div>
+        <div class="slash" id="slash4" style="left:64px; top:150px; height:216px;"></div>
+        <div class="headline" id="head4" style="top:146px; font-size:112px;">THE ROADS<br /><span class="amber">WE BUILT</span></div>
+        <div style="position:absolute; left:110px; top:428px; z-index:10;">
+          <div><span class="bigNum" id="proofNum" style="font-size:216px;">0.0</span>
+               <span style="color:#ffffff; font-size:80px; font-weight:900;"> MILLION MILES</span></div>
+          <div class="label" style="font-size:36px; margin-top:14px;">OF PUBLIC ROADS, TODAY</div>
+        </div>
+        <svg class="leader" id="lead4" style="left:1180px; top:470px;" width="260" height="170" viewBox="0 0 260 170">
+          <path class="draw" d="M14,150 L200,34" fill="none" stroke="#ffb31a" stroke-width="4" />
+          <circle cx="208" cy="28" r="11" fill="none" stroke="#ffb31a" stroke-width="5" />
+          <circle cx="208" cy="28" r="3.5" fill="#ffb31a" />
+        </svg>
+        <div class="card" id="card4" style="left:110px; top:736px; width:640px;">
+          <div class="cardTitle">THE CAR STILL COMES FIRST.</div>
+        </div>
+      </div>
+
+      <!-- BEAT 5 (27-30s): Amsterdam night, CTA -->
+      <div class="pane" id="b5">
+        <img class="photo" id="photo5" src="assets/photos/b5-amsterdam.jpg" style="object-position:center 65%;" alt="Real photo of a bicycle by an Amsterdam canal at night" />
+        <div class="grade"></div><div class="vignette"></div><div class="scrimBottom"></div>
+        <div class="slash" id="slash5" style="left:64px; top:262px; height:300px;"></div>
+        <div class="headline" id="head5" style="top:256px; font-size:168px;">TOMORROW</div>
+        <div id="ctaSub" style="position:absolute; left:110px; top:448px; z-index:10; color:#ffb31a; font-size:62px; font-weight:900; letter-spacing:3px;">THE COUNTRY THAT FIXED IT</div>
+        <div class="card" id="card5" style="left:110px; top:562px; width:780px;">
+          <div class="cardTitle">IF YOUR STREET LOOKS DIFFERENT NOW</div>
+        </div>
+        <div id="subPill" style="left:110px; top:726px;">SUBSCRIBE</div>
+      </div>
+
+      <div id="gridlines"></div>
+      <svg id="route" width="1920" height="1080" viewBox="0 0 1920 1080">
+        <path id="routePath" d="M-40,940 C420,820 640,980 1020,860 C1380,748 1600,900 1980,780" fill="none" stroke="#ffb31a" stroke-width="5" stroke-linecap="round" opacity="0.85" />
+      </svg>
+
+      <div id="chrome">
+        <svg id="glyph" viewBox="0 0 52 52">
+          <rect x="2" y="2" width="48" height="48" fill="none" stroke="#ffb31a" stroke-width="4" />
+          <path d="M18,2 V50 M34,2 V50 M2,18 H50 M2,34 H50" stroke="#ffb31a" stroke-width="3" />
+          <path d="M2,50 L50,2" stroke="#ffffff" stroke-width="4" />
+        </svg>
+        <div id="kicker"><b>01</b> / THE STREET</div>
+      </div>
+      <div id="railWrap">
+        <div id="railTrack"></div><div id="railFill"></div>
+        <div class="railDot" data-f="0" style="top:-9px;"></div>
+        <div class="railDot" data-f="0.1" style="top:57px;"></div>
+        <div class="railDot" data-f="0.333" style="top:211px;"></div>
+        <div class="railDot" data-f="0.667" style="top:431px;"></div>
+        <div class="railDot" data-f="0.9" style="top:585px;"></div>
+      </div>
+      <div id="railNum"><b>01</b> / 05</div>
+      <div id="wipe"></div>
+      <div id="captionBar"></div>
+    </div>
+
+    <script>
+      // AMBER GRIDLINE — Alpin's own style for The Urban Grid.
+      // Full-bleed real photos (Wikimedia Commons, PD/CC — PHOTOS.md),
+      // cinematic navy grade, drifting gridlines, amber route line + slash,
+      // navy data cards with leader lines, vertical progress rail.
+      // Pure function of t via hf-seek. No zoom: photos pan linearly at a
+      // constant scale; all other motion is graphic reveal/count-up.
+      const el = (id) => document.getElementById(id);
+      const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+      const easeOut = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
+      const easeInOut = (k) => { k = clamp(k, 0, 1); return k < 0.5 ? 4*k*k*k : 1 - Math.pow(-2*k + 2, 3) / 2; };
+
+      const BEATS = [
+        { start: 0,  end: 3,  pane: 'b1', kick: '<b>01</b> / THE STREET', num: '01' },
+        { start: 3,  end: 10, pane: 'b2', kick: '<b>02</b> / THE NUMBERS', num: '02' },
+        { start: 10, end: 20, pane: 'b3', kick: '<b>03</b> / THE RULES', num: '03' },
+        { start: 20, end: 27, pane: 'b4', kick: '<b>04</b> / THE PROOF', num: '04' },
+        { start: 27, end: 30, pane: 'b5', kick: '<b>05</b> / TOMORROW', num: '05' },
+      ];
+      // Photo pan: linear, constant scale 1.08 (headroom only, never zooms).
+      const PANS = [ [34, -34], [-34, 34], [30, -30], [-36, 36], [26, -26] ];
+
+      document.querySelectorAll('.draw').forEach((n) => {
+        try {
+          const len = n.getTotalLength();
+          n.dataset.len = String(len);
+          n.style.strokeDasharray = String(len);
+          n.style.strokeDashoffset = String(len);
+        } catch (e) { /* leave as-is */ }
+      });
+      const route = el('routePath');
+      const routeLen = route.getTotalLength();
+      route.style.strokeDasharray = String(routeLen);
+      function drawFrac(node, frac) {
+        const len = parseFloat(node.dataset.len || '0');
+        if (len) node.style.strokeDashoffset = String(len * (1 - clamp(frac, 0, 1)));
+      }
+      // Reveal helper: fade + rise, deterministic in local beat time.
+      function rev(node, lt, delay, dur, dy) {
+        const k = easeOut((lt - delay) / (dur || 0.55));
+        node.style.opacity = String(k);
+        node.style.transform = 'translateY(' + ((1 - k) * (dy == null ? 34 : dy)).toFixed(1) + 'px)';
+        return k;
+      }
+
+      let curBeat = -1;
+      function renderAt(t) {
+        t = clamp(t, 0, 29.999);
+        let bi = 0;
+        for (let i = 0; i < BEATS.length; i++) if (t >= BEATS[i].start) bi = i;
+        const beat = BEATS[bi];
+        const lt = t - beat.start;
+        const dur = beat.end - beat.start;
+
+        if (bi !== curBeat) {
+          curBeat = bi;
+          el('kicker').innerHTML = beat.kick;
+          el('railNum').innerHTML = '<b>' + beat.num + '</b> / 05';
+        }
+        // Chrome entrance (first 0.6s only, then holds).
+        el('chrome').style.opacity = String(easeOut(t / 0.6));
+
+        // Panes: 0.45s crossfade + slide at every boundary.
+        BEATS.forEach((b, i) => {
+          const pane = el(b.pane);
+          const fadeIn = i === 0 ? 1 : clamp((t - b.start) / 0.45, 0, 1);
+          const fadeOut = i === BEATS.length - 1 ? 1 : clamp((b.end - t) / 0.45, 0, 1);
+          const op = Math.min(fadeIn, fadeOut);
+          pane.style.opacity = String(op);
+          pane.style.visibility = op <= 0.001 ? 'hidden' : 'visible';
+          pane.style.transform = 'translateX(' + (56 * (1 - easeOut(fadeIn))).toFixed(1) + 'px)';
+          pane.style.zIndex = String(i === bi ? 5 : 1);
+          // Photo linear pan across its own beat (keeps moving to the last frame).
+          const k = clamp((t - b.start) / (b.end - b.start), 0, 1);
+          const x = PANS[i][0] + (PANS[i][1] - PANS[i][0]) * k;
+          pane.querySelector('img.photo').style.transform =
+            'translateX(' + x.toFixed(1) + 'px) scale(1.08)';
+        });
+
+        // Drifting gridlines (period 120px, wraps seamlessly).
+        el('gridlines').style.transform =
+          'translate(' + ((t * 16) % 120).toFixed(1) + 'px,' + ((t * 8) % 120).toFixed(1) + 'px)';
+        // Amber route draws over the full 30s.
+        route.style.strokeDashoffset = String(routeLen * (1 - t / 30));
+        // Progress rail.
+        el('railFill').style.height = (t / 30 * 100).toFixed(2) + '%';
+        document.querySelectorAll('.railDot').forEach((d) => {
+          d.classList.toggle('on', t / 30 >= parseFloat(d.dataset.f));
+        });
+        // Amber wipe sweeping through each boundary.
+        let wipeOp = 0, wipeX = -420;
+        [3, 10, 20, 27].forEach((bt) => {
+          const k = (t - (bt - 0.28)) / 0.56;
+          if (k > 0 && k < 1) { wipeOp = Math.sin(k * Math.PI); wipeX = -420 + easeInOut(k) * 2760; }
+        });
+        const wipe = el('wipe');
+        wipe.style.opacity = String(wipeOp * 0.85);
+        wipe.style.transform = 'translateX(' + wipeX.toFixed(1) + 'px) skewX(-14deg)';
+
+        // ---- Per-beat graphics (local time) ----
+        if (bi === 0) {
+          rev(el('head1'), lt, 0.15, 0.6, 44);
+          el('slash1').style.transform = 'skewX(-14deg) scaleY(' + easeOut(lt / 0.6).toFixed(3) + ')';
+          rev(el('card1'), lt, 1.1, 0.55, 30);
+          drawFrac(document.querySelector('#lead1 .draw'), clamp((lt - 1.0) / 0.7, 0, 1));
+          el('lead1').style.opacity = String(clamp((lt - 1.0) / 0.4, 0, 1));
+        } else if (bi === 1) {
+          rev(el('head2'), lt, 0.1, 0.55, 40);
+          el('slash2').style.transform = 'skewX(-14deg) scaleY(' + easeOut(lt / 0.55).toFixed(3) + ')';
+          el('countNum').textContent = (3.3 * easeOut(lt / 4.6)).toFixed(1);
+          el('barFill').style.width = (91.5 * easeOut((lt - 3.6) / 2.6)).toFixed(1) + '%';
+          el('barLabel').style.opacity = String(clamp((lt - 3.4) / 0.5, 0, 1));
+        } else if (bi === 2) {
+          const phB = clamp((lt - 6.1) / 0.55, 0, 1);
+          el('phaseA').style.opacity = String(1 - phB);
+          el('phaseA').style.visibility = phB >= 0.999 ? 'hidden' : 'visible';
+          el('phaseB').style.opacity = String(phB);
+          rev(el('head3'), lt, 0.1, 0.55, 40);
+          el('slash3').style.transform = 'skewX(-14deg) scaleY(' + easeOut(lt / 0.55).toFixed(3) + ')';
+          document.querySelectorAll('.chip').forEach((c) => {
+            const i = parseInt(c.dataset.i, 10);
+            const k = easeOut((lt - 1.25 - i * 1.0) / 0.5);
+            c.style.opacity = String(k);
+            c.style.transform = 'translateX(' + ((1 - k) * -70).toFixed(1) + 'px)';
+            c.style.borderLeftColor = lt >= 1.25 + i * 1.0 + 0.5 ? '#ffb31a' : 'rgba(255,255,255,0.35)';
+          });
+          el('year1811').textContent = String(Math.round(1811 * easeOut((lt - 6.25) / 3.1)));
+          rev(el('card3'), lt, 7.6, 0.55, 30);
+        } else if (bi === 3) {
+          rev(el('head4'), lt, 0.1, 0.55, 40);
+          el('slash4').style.transform = 'skewX(-14deg) scaleY(' + easeOut(lt / 0.55).toFixed(3) + ')';
+          el('proofNum').textContent = (4.2 * easeOut((lt - 0.9) / 2.4)).toFixed(1);
+          rev(el('card4'), lt, 3.75, 0.55, 30);
+          drawFrac(document.querySelector('#lead4 .draw'), clamp((lt - 3.65) / 0.7, 0, 1));
+          el('lead4').style.opacity = String(clamp((lt - 3.65) / 0.4, 0, 1));
+        } else {
+          rev(el('head5'), lt, 0.1, 0.6, 44);
+          el('slash5').style.transform = 'skewX(-14deg) scaleY(' + easeOut(lt / 0.6).toFixed(3) + ')';
+          rev(el('ctaSub'), lt, 0.45, 0.55, 30);
+          rev(el('card5'), lt, 0.8, 0.55, 30);
+          const pk = easeOut((lt - 0.7) / 0.5);
+          const pill = el('subPill');
+          pill.style.opacity = String(pk);
+          pill.style.transform = 'translateY(' + ((1 - pk) * 26).toFixed(1) + 'px)';
+        }
+      }
+
+      renderAt(0);
+      window.addEventListener('hf-seek', (e) => renderAt(e.detail.time));
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines = window.__timelines || {};
+      window.__timelines['main'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
