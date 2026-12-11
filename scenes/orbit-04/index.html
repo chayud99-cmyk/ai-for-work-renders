@@ -202,7 +202,7 @@ function frame(t){
     label('EARTH',clamp(ex,190,890),ey+140,CY,.95);
     label('2025 PN7',clamp(ax,210,870),ay-84,LI,.95);
     if(t<17.1){
-      headline(['IT DOES NOT','ORBIT EARTH'],t,15.42,17.1,1320,'#ff8f8f');
+      headline(['IT DOES NOT','ORBIT EARTH'],t,15.42,17.1,1300,'#ff8f8f');
       // red X over a fake Earth-orbit circle
       const xp=ease(seg(t,15.7,16.1));
       ctx.save();ctx.strokeStyle='#ff6b6b';ctx.lineWidth=16;ctx.lineCap='round';
@@ -212,11 +212,11 @@ function frame(t){
       ctx.moveTo(ex+90,ey-90);ctx.lineTo(ex+90-180*xp,ey-90+180*xp);
       ctx.stroke();ctx.restore();
     }else if(t<20.74){
-      headline(['IT ORBITS','THE SUN'],t,17.15,20.74,1400);
-      text('1 : 1',CX,1100,120,LI,'center',900,ease(seg(t,18.6,19.1))*(1-seg(t,20.3,20.74)));
-      text('SAME RHYTHM AS EARTH',CX,1205,46,WH,'center',700,ease(seg(t,18.9,19.4))*(1-seg(t,20.3,20.74)),2);
+      headline(['IT ORBITS','THE SUN'],t,17.15,20.74,1300);
+      text('1 : 1',CX,1040,120,LI,'center',900,ease(seg(t,18.6,19.1))*(1-seg(t,20.3,20.74)));
+      text('SAME RHYTHM AS EARTH',CX,1145,46,WH,'center',700,ease(seg(t,18.9,19.4))*(1-seg(t,20.3,20.74)),2);
     }else{
-      headline(['FROM HERE, IT','LOOKS LIKE A MOON'],t,20.8,23.16,1320);
+      headline(['FROM HERE, IT','LOOKS LIKE A MOON'],t,20.8,23.16,1300);
       // Earth POV inset: asteroid circling in a small viewport
       const ix=820,iy=330;
       ctx.save();ctx.fillStyle='rgba(4,26,40,.85)';ctx.strokeStyle=CY;ctx.lineWidth=3;
