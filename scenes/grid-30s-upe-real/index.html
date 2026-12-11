@@ -356,9 +356,10 @@
         } else if (bi === 3) {
           const v = 4.2 * easeOutCubic((t - 20) / 3);
           el('proofNum').textContent = v.toFixed(1);
-          // Interchange photo band: slow horizontal pan over the beat so the
-          // tail never sits still (replaces the old red car dot).
-          el('photo4').style.transform = 'translateX(' + (-40 * easeOutCubic(lt / 7)).toFixed(1) + 'px) scale(1.08)';
+          // Interchange photo band: slow LINEAR pan over the beat so the tail
+          // never sits still (easeOutCubic died sub-pixel in the last second
+          // and freezedetect flagged t=25.93-27.00; linear keeps 0.19px/frame).
+          el('photo4').style.transform = 'translateX(' + (-40 * (lt / 7)).toFixed(1) + 'px) scale(1.08)';
           el('anno4').style.opacity = String(clamp((lt - 2.5) / 0.6, 0, 1));
           el('arrow4').style.opacity = String(clamp((lt - 2.5) / 0.6, 0, 1));
           drawFrac(el('arrow4Path'), clamp((lt - 2.5) / 0.9, 0, 1));
