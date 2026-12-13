@@ -398,7 +398,7 @@ function renderAt(t){
  t=clamp(t,0,904.999);
  let bi=0; for(let i=0;i<BEATS.length;i++) if(t>=BEATS[i].start) bi=i;
  const beat=BEATS[bi];
- if(bi!==cur){cur=bi;el('kicker').textContent=beat.kick;el('railNum').innerHTML='<b>'+beat.num+'</b> / 24';}
+ if(bi!==cur){cur=bi;el('kicker').textContent=beat.kick;el('railNum').innerHTML='<b>'+beat.num+'</b> / 19';}
  el('chrome').style.opacity=String(easeOut(t/.6));
  panes.forEach((pane,i)=>{
    const b=BEATS[i], fadeIn=i===0?1:clamp((t-b.start)/.45,0,1), fadeOut=i===BEATS.length-1?1:clamp((b.end-t)/.45,0,1);
