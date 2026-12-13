@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=1920, height=1080"/>
+<script src="assets/gsap.min.js"></script><style>
+*{margin:0;padding:0;box-sizing:border-box}html,body{width:1920px;height:1080px;overflow:hidden;background:#061022;font-family:Arial,Helvetica,sans-serif}
+#root{position:relative;width:100%;height:100%;overflow:hidden;background:#061022;color:#fff}
+.pane{position:absolute;inset:0;overflow:hidden;will-change:opacity,transform}
+.photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;will-change:transform}
+.grade{position:absolute;inset:0;background:linear-gradient(98deg,rgba(5,14,32,.92) 0%,rgba(5,14,32,.68) 42%,rgba(5,14,32,.16) 74%,rgba(5,14,32,.34) 100%)}
+.scrimBottom{position:absolute;left:0;right:0;bottom:0;height:330px;background:linear-gradient(180deg,rgba(4,10,24,0),rgba(4,10,24,.96) 76%)}
+.vignette{position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 42%,transparent 52%,rgba(3,8,20,.58) 100%)}
+#gridlines{position:absolute;left:-180px;top:-180px;width:2280px;height:1440px;z-index:6;pointer-events:none;background:repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 1px,transparent 1px 120px),repeating-linear-gradient(0deg,rgba(255,255,255,.12) 0 1px,transparent 1px 120px);will-change:transform}
+#route{position:absolute;inset:0;z-index:7;pointer-events:none}
+#scan{position:absolute;top:0;bottom:0;width:2px;z-index:8;background:linear-gradient(180deg,transparent,rgba(255,179,26,.75),transparent);pointer-events:none}
+.phase{position:absolute;inset:0;z-index:10;will-change:opacity,transform}
+.slash{position:absolute;left:64px;top:142px;width:16px;height:210px;background:#ffb31a;transform:skewX(-14deg);transform-origin:top left}
+.headline{position:absolute;left:110px;top:136px;max-width:1180px;font-size:78px;line-height:.98;font-weight:900;letter-spacing:-1px;text-shadow:0 8px 38px rgba(0,0,0,.55)}
+.headline .amber{color:#ffb31a}.headline .red{color:#ff4d3d}.barFill.red{background:#ff4d3d}.barLabel b.red{color:#ff4d3d}
+.metric{position:absolute;left:110px;top:356px;color:#ffb31a;font-size:132px;line-height:.95;font-weight:900;letter-spacing:-3px;text-shadow:0 8px 38px rgba(0,0,0,.6)}
+.metricSuffix{color:#fff;font-size:58px;letter-spacing:1px}
+.module{position:absolute;left:110px;top:416px;width:980px;z-index:11}
+.metric + .module{top:532px}
+.chip{height:54px;margin-bottom:11px;background:rgba(7,17,38,.9);border-left:8px solid #ffb31a;display:flex;align-items:center;padding:0 28px;font-size:32px;font-weight:900;letter-spacing:3px;box-shadow:0 14px 40px rgba(0,0,0,.4)}
+.chip b{color:#ffb31a;margin-right:24px}
+.barRow{margin-bottom:20px}.barLabel{display:flex;justify-content:space-between;width:940px;font-size:31px;font-weight:900;letter-spacing:3px;margin-bottom:10px}.barLabel b{color:#ffb31a}
+.bars4 .barRow{margin-bottom:12px}.bars4 .barLabel{font-size:28px;margin-bottom:7px}.bars4 .barTrack{height:22px}
+.barTrack{width:940px;height:28px;background:rgba(255,255,255,.22)}.barFill{height:100%;width:0;background:#ffb31a}
+.split{display:flex;width:980px;height:92px;overflow:hidden;background:rgba(255,255,255,.18);font-size:34px;font-weight:900;letter-spacing:3px}
+.splitFed{width:0;background:#ffb31a;color:#081226;display:flex;align-items:center;padding-left:30px;white-space:nowrap}.splitState{flex:1;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.bill{width:820px;background:rgba(7,17,38,.92);border-left:8px solid #ffb31a;padding:18px 34px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.billRow{display:flex;justify-content:space-between;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.18);font-size:36px;font-weight:900;letter-spacing:2px}.billRow:last-child{border:0;color:#ffb31a;font-size:44px}
+.subPill{display:inline-block;background:#ffb31a;color:#081226;font-size:42px;font-weight:900;letter-spacing:5px;padding:24px 54px;border-radius:999px}
+.card{position:absolute;left:110px;bottom:132px;width:900px;z-index:11;background:rgba(7,17,38,.97);border-left:8px solid #ffb31a;padding:24px 34px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.cardTitle{font-size:42px;line-height:1.12;font-weight:900;letter-spacing:1px}.cardSub{font-size:27px;line-height:1.3;font-weight:700;letter-spacing:2px;color:#c9d8f2;margin-top:9px}
+.leader{position:absolute;right:210px;top:250px;width:300px;height:180px;z-index:9;overflow:visible}.leader path{fill:none;stroke:#ffb31a;stroke-width:4}.leader circle{fill:none;stroke:#ffb31a;stroke-width:5}.leader .dot{fill:#ffb31a;stroke:none}
+#chrome{position:absolute;left:64px;top:48px;z-index:20;display:flex;align-items:center;gap:22px}#glyph{width:52px;height:52px}
+#kicker{font-size:29px;font-weight:900;letter-spacing:6px;text-shadow:0 4px 20px #000}
+#railWrap{position:absolute;right:58px;top:170px;width:26px;height:690px;z-index:20}#railTrack{position:absolute;left:11px;top:0;width:4px;height:100%;background:rgba(255,255,255,.28);border-radius:2px}
+#railFill{position:absolute;left:11px;top:0;width:4px;height:0;background:#ffb31a;border-radius:2px}.railDot{position:absolute;left:5px;width:16px;height:16px;border-radius:50%;background:#061022;border:3px solid rgba(255,255,255,.6)}.railDot.on{background:#ffb31a;border-color:#ffb31a}
+#railNum{position:absolute;right:42px;top:880px;z-index:20;font-size:29px;font-weight:900;letter-spacing:3px;text-shadow:0 4px 20px #000}#railNum b{color:#ffb31a}
+#wipe{position:absolute;top:-80px;bottom:-80px;width:300px;z-index:30;background:linear-gradient(90deg,transparent,rgba(255,179,26,.92) 45%,rgba(255,179,26,.92) 55%,transparent);transform:skewX(-14deg);opacity:0;pointer-events:none}
+</style></head>
+<body><div id="root" data-composition-id="main" data-start="0" data-duration="905" data-width="1920" data-height="1080" data-fps="30">
+
+      <div class='pane' id='beat1' data-start='0' data-duration='43.140' data-endtime='43.14'>
+        <img class='photo' src='assets/photos/katy.jpg' alt='Real city photograph for beat 1' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat2' data-start='43.14' data-duration='21.200' data-endtime='64.34'>
+        <img class='photo' src='assets/photos/aerial.jpg' alt='Real city photograph for beat 2' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat3' data-start='64.34' data-duration='30.720' data-endtime='95.06'>
+        <img class='photo' src='assets/photos/queue.jpg' alt='Real city photograph for beat 3' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat4' data-start='95.06' data-duration='34.840' data-endtime='129.9'>
+        <img class='photo' src='assets/photos/sprawl.jpg' alt='Real city photograph for beat 4' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat5' data-start='129.9' data-duration='32.680' data-endtime='162.58'>
+        <img class='photo' src='assets/photos/construction.jpg' alt='Real city photograph for beat 5' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat6' data-start='162.58' data-duration='29.240' data-endtime='191.82'>
+        <img class='photo' src='assets/photos/interchange.jpg' alt='Real city photograph for beat 6' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat7' data-start='191.82' data-duration='33.420' data-endtime='225.24'>
+        <img class='photo' src='assets/photos/congestion.jpg' alt='Real city photograph for beat 7' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat8' data-start='225.24' data-duration='26.240' data-endtime='251.48'>
+        <img class='photo' src='assets/photos/night.jpg' alt='Real city photograph for beat 8' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat9' data-start='251.48' data-duration='6.340' data-endtime='257.82'>
+        <img class='photo' src='assets/photos/stack.jpg' alt='Real city photograph for beat 9' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat10' data-start='257.82' data-duration='105.720' data-endtime='363.54'>
+        <img class='photo' src='assets/photos/arterial.jpg' alt='Real city photograph for beat 10' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat11' data-start='363.54' data-duration='29.360' data-endtime='392.9'>
+        <img class='photo' src='assets/photos/stack2.jpg' alt='Real city photograph for beat 11' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat12' data-start='392.9' data-duration='85.160' data-endtime='478.06'>
+        <img class='photo' src='assets/photos/dawn.jpg' alt='Real city photograph for beat 12' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat13' data-start='478.06' data-duration='68.660' data-endtime='546.72'>
+        <img class='photo' src='assets/photos/skyline.jpg' alt='Real city photograph for beat 13' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat14' data-start='546.72' data-duration='40.020' data-endtime='586.74'>
+        <img class='photo' src='assets/photos/housing.jpg' alt='Real city photograph for beat 14' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat15' data-start='586.74' data-duration='111.460' data-endtime='698.2'>
+        <img class='photo' src='assets/photos/parking.jpg' alt='Real city photograph for beat 15' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat16' data-start='698.2' data-duration='36.300' data-endtime='734.5'>
+        <img class='photo' src='assets/photos/speed.jpg' alt='Real city photograph for beat 16' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat17' data-start='734.5' data-duration='93.060' data-endtime='827.56'>
+        <img class='photo' src='assets/photos/toll.jpg' alt='Real city photograph for beat 17' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat18' data-start='827.56' data-duration='33.560' data-endtime='861.12'>
+        <img class='photo' src='assets/photos/rail.jpg' alt='Real city photograph for beat 18' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+      <div class='pane' id='beat19' data-start='861.12' data-duration='43.880' data-endtime='905.0'>
+        <img class='photo' src='assets/photos/katy.jpg' alt='Real city photograph for beat 19' />
+        <div class='grade'></div><div class='vignette'></div><div class='scrimBottom'></div>
+      </div>
+<div id="gridlines"></div>
+<svg id="route" width="1920" height="1080" viewBox="0 0 1920 1080"><path id="routePath" d="M-40,842 C420,742 640,884 1020,772 C1380,668 1600,812 1980,700" fill="none" stroke="#ffb31a" stroke-width="5" stroke-linecap="round" opacity="0.72"/></svg>
+<div id="scan"></div>
+
+        <section class='phase' data-start='0' data-duration='20.780' data-endtime='20.78'>
+          <div class='slash'></div>
+          <h1 class='headline'>TWENTY THREE<br><span class='amber'>LANES.</span></h1>
+          <div class='metric'><span class='count' data-val='23' data-dec='0'>0</span><span class='metricSuffix'> LANES</span></div>
+          
+          <aside class='card'><div class='cardTitle'>HOUSTON SPENT $2.8 BILLION</div><div class='cardSub'>ONE PEAK TRIP: +51% IN THREE YEARS</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='20.78' data-duration='22.360' data-endtime='43.14'>
+          <div class='slash'></div>
+          <h1 class='headline'>WHY TRAFFIC<br><span class='amber'>NEVER GETS BETTER</span></h1>
+          
+          <div class='module stack'><div class='chip'><b>01</b>THE PROMISE</div><div class='chip'><b>02</b>THE WIDENING</div><div class='chip'><b>03</b>THE REVERSAL</div><div class='chip'><b>04</b>THE LAW</div></div>
+          <aside class='card'><div class='cardTitle'>PROMISE · WIDENING · REVERSAL · LAW</div><div class='cardSub'>WHAT A WIDENING REALLY BUYS</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='43.14' data-duration='21.200' data-endtime='64.34'>
+          <div class='slash'></div>
+          <h1 class='headline'>A RIVER<br><span class='amber'>OF CONCRETE.</span></h1>
+          <div class='metric'><span class='count' data-val='23' data-dec='0'>0</span><span class='metricSuffix'> LANES</span></div>
+          
+          <aside class='card'><div class='cardTitle'>THE KATY FREEWAY · INTERSTATE 10</div><div class='cardSub'>WEST FROM DOWNTOWN HOUSTON TO KATY</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='64.34' data-duration='15.660' data-endtime='80.0'>
+          <div class='slash'></div>
+          <h1 class='headline'>THREE TIMES<br><span class='red'>ITS DESIGN.</span></h1>
+          <div class='metric'><span class='count' data-val='3' data-dec='0'>0</span><span class='metricSuffix'>X TRAFFIC</span></div>
+          
+          <aside class='card'><div class='cardTitle'>CONGESTED UP TO 11 HOURS A DAY</div><div class='cardSub'>THE ROAD WAS FULL BECAUSE IT WAS TOO SMALL</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='80.0' data-duration='15.060' data-endtime='95.06'>
+          <div class='slash'></div>
+          <h1 class='headline'>SECOND WORST<br><span class='red'>BOTTLENECK.</span></h1>
+          <div class='metric'><span class='count' data-val='2004' data-dec='0' data-plain='1'>0</span><span class='metricSuffix'></span></div>
+          
+          <aside class='card'><div class='cardTitle'>AMERICAN HIGHWAY USERS ALLIANCE, 2004</div><div class='cardSub'>MAKE IT BIGGER. THE JAM WILL THIN OUT.</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='95.06' data-duration='34.840' data-endtime='129.9'>
+          <div class='slash'></div>
+          <h1 class='headline'>HOUSTON<br><span class='amber'>EXPLODED.</span></h1>
+          <div class='metric'><span class='count' data-val='1.2' data-dec='1'>0</span><span class='metricSuffix'> MILLION PEOPLE</span></div>
+          <div class='module bars'><div class='barRow'><div class='barLabel'><span>METRO GROWTH 2000-2010</span><b class=''>+1.2 MILLION</b></div><div class='barTrack'><div class='barFill' data-val='100'></div></div></div></div>
+          <aside class='card'><div class='cardTitle'>ADDED 2000 TO 2010 · CENSUS ANALYSIS</div><div class='cardSub'>KINDER INSTITUTE, RICE UNIVERSITY</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='129.9' data-duration='32.680' data-endtime='162.58'>
+          <div class='slash'></div>
+          <h1 class='headline'>TWELVE MILES.<br><span class='amber'>$2.8 BILLION.</span></h1>
+          <div class='metric'><span class='count' data-val='2008' data-dec='0' data-plain='1'>0</span><span class='metricSuffix'></span></div>
+          
+          <aside class='card'><div class='cardTitle'>WIDENING COMPLETED 2008</div><div class='cardSub'>TRANSPORTATION FOR AMERICA, 2020</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='162.58' data-duration='29.240' data-endtime='191.82'>
+          <div class='slash'></div>
+          <h1 class='headline'>ONE HONEST<br><span class='amber'>NOTE.</span></h1>
+          <div class='metric'><span class='count' data-val='23' data-dec='0'>0</span><span class='metricSuffix'> TOTAL</span></div>
+          <div class='module stack'><div class='chip'><b>01</b>THROUGH LANES</div><div class='chip'><b>02</b>MANAGED LANES</div><div class='chip'><b>03</b>FRONTAGE ROADS</div></div>
+          <aside class='card'><div class='cardTitle'>THROUGH LANES + MANAGED LANES + FRONTAGE ROADS</div><div class='cardSub'>ONE OF THE WIDEST FREEWAYS ANYWHERE</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='191.82' data-duration='33.420' data-endtime='225.24'>
+          <div class='slash'></div>
+          <h1 class='headline'>THEN IT GOT<br><span class='red'>SLOWER.</span></h1>
+          <div class='metric'><span class='count' data-val='51' data-dec='0'>0</span><span class='metricSuffix'>% LONGER</span></div>
+          <div class='module bars'><div class='barRow'><div class='barLabel'><span>2011</span><b class='red'>ABOUT 47 MIN</b></div><div class='barTrack'><div class='barFill red' data-val='67'></div></div></div><div class='barRow'><div class='barLabel'><span>2014</span><b class='red'>ABOUT 70 MIN</b></div><div class='barTrack'><div class='barFill red' data-val='100'></div></div></div></div>
+          <aside class='card'><div class='cardTitle'>PEAK TRIP 2011 TO 2014 · TRANSTAR DATA</div><div class='cardSub'>ABOUT 47 MINUTES TO ABOUT 70 MINUTES</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='225.24' data-duration='26.240' data-endtime='251.48'>
+          <div class='slash'></div>
+          <h1 class='headline'>MORE CARS.<br><span class='red'>NOT FASTER.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>CAPACITY ROSE. SPEED DID NOT.</div><div class='cardSub'>THE FAILURE IS AGAINST THE GOAL</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='251.48' data-duration='6.340' data-endtime='257.82'>
+          <div class='slash'></div>
+          <h1 class='headline'>WHERE DID THE<br><span class='amber'>TRAFFIC COME FROM?</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>IT DID NOT APPEAR FROM NOWHERE</div><div class='cardSub'>IT WAS WAITING</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='257.82' data-duration='42.540' data-endtime='300.36'>
+          <div class='slash'></div>
+          <h1 class='headline'>TRIPLE<br><span class='amber'>CONVERGENCE.</span></h1>
+          <div class='metric'><span class='count' data-val='1992' data-dec='0' data-plain='1'>0</span><span class='metricSuffix'></span></div>
+          <div class='module stack'><div class='chip'><b>01</b>ROUTE SHIFT</div><div class='chip'><b>02</b>TIME SHIFT</div><div class='chip'><b>03</b>MODE SHIFT</div></div>
+          <aside class='card'><div class='cardTitle'>ANTHONY DOWNS · STUCK IN TRAFFIC, 1992</div><div class='cardSub'>THREE STREAMS REFILL THE ROAD</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='300.36' data-duration='31.100' data-endtime='331.46'>
+          <div class='slash'></div>
+          <h1 class='headline'>FROM THE<br><span class='amber'>DRIVER'S SEAT.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>THE ARTERIAL EMPTIES. THE PEAK SPREADS.</div><div class='cardSub'>THE BUS RIDER SWITCHES TO A CAR</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='331.46' data-duration='32.080' data-endtime='363.54'>
+          <div class='slash'></div>
+          <h1 class='headline'>THE TRIPS<br><span class='amber'>NOT TAKEN.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>LATENT TRIPS WAITING FOR SPACE</div><div class='cardSub'>SKIPPED TRIPS LIGHT UP ONE BY ONE</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='363.54' data-duration='29.360' data-endtime='392.9'>
+          <div class='slash'></div>
+          <h1 class='headline'>PREDICTED<br><span class='amber'>IN 1990.</span></h1>
+          <div class='metric'><span class='count' data-val='1990' data-dec='0' data-plain='1'>0</span><span class='metricSuffix'></span></div>
+          
+          <aside class='card'><div class='cardTitle'>MARTIN MOGRIDGE · TRAVEL IN TOWNS</div><div class='cardSub'>THE LEWIS-MOGRIDGE POSITION</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='392.9' data-duration='25.460' data-endtime='418.36'>
+          <div class='slash'></div>
+          <h1 class='headline'>THE FUNDAMENTAL<br><span class='amber'>LAW.</span></h1>
+          <div class='metric'><span class='count' data-val='228' data-dec='0'>0</span><span class='metricSuffix'> METRO AREAS</span></div>
+          
+          <aside class='card'><div class='cardTitle'>DURANTON AND TURNER, 2011</div><div class='cardSub'>AMERICAN ECONOMIC REVIEW</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='418.36' data-duration='24.500' data-endtime='442.86'>
+          <div class='slash'></div>
+          <h1 class='headline'>ONE TO<br><span class='red'>ONE.</span></h1>
+          <div class='metric'><span class='count' data-val='1.03' data-dec='2'>0</span><span class='metricSuffix'> ELASTICITY</span></div>
+          <div class='module bars'><div class='barRow'><div class='barLabel'><span>LANE MILES</span><b class='red'>+10%</b></div><div class='barTrack'><div class='barFill red' data-val='97'></div></div></div><div class='barRow'><div class='barLabel'><span>DRIVING</span><b class='red'>ABOUT +10%</b></div><div class='barTrack'><div class='barFill red' data-val='100'></div></div></div></div>
+          <aside class='card'><div class='cardTitle'>+1% LANE MILES = ABOUT +1% DRIVING</div><div class='cardSub'>INTERSTATE HIGHWAYS · PREFERRED ESTIMATE</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='442.86' data-duration='35.200' data-endtime='478.06'>
+          <div class='slash'></div>
+          <h1 class='headline'>THE FORECAST<br><span class='amber'>MISTAKE.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>TRIPS ARE NOT FIXED</div><div class='cardSub'>DRIVERS RESPOND TO EVERY MINUTE SAVED</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='478.06' data-duration='33.480' data-endtime='511.54'>
+          <div class='slash'></div>
+          <h1 class='headline'>WHO IS<br><span class='amber'>FILLING IT?</span></h1>
+          
+          <div class='module stack'><div class='chip'><b>01</b>RESIDENTS DRIVE MORE</div><div class='chip'><b>02</b>FREIGHT GROWS</div><div class='chip'><b>03</b>PEOPLE MOVE IN</div></div>
+          <aside class='card'><div class='cardTitle'>RESIDENTS · FREIGHT · MIGRATION</div><div class='cardSub'>CURRENT RESIDENTS DRIVE MOST OF IT</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='511.54' data-duration='35.180' data-endtime='546.72'>
+          <div class='slash'></div>
+          <h1 class='headline'>SHORT RUN.<br><span class='amber'>LONG RUN.</span></h1>
+          
+          <div class='module bars'><div class='barRow'><div class='barLabel'><span>WITHIN 3 YEARS</span><b class=''>ABOUT 0.3 TO 0.8</b></div><div class='barTrack'><div class='barFill' data-val='60'></div></div></div><div class='barRow'><div class='barLabel'><span>3 TO 10 YEARS</span><b class=''>ABOUT 1.0</b></div><div class='barTrack'><div class='barFill' data-val='100'></div></div></div></div>
+          <aside class='card'><div class='cardTitle'>ELASTICITY GROWS WITH TIME</div><div class='cardSub'>NCST INDUCED TRAVEL PRIMER, JANUARY 2025</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='546.72' data-duration='32.040' data-endtime='578.76'>
+          <div class='slash'></div>
+          <h1 class='headline'>THE CITY<br><span class='amber'>REBUILDS AROUND IT.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>DISTANT LAND FEELS CLOSE</div><div class='cardSub'>LONGER TRIPS · NEW SUBDIVISIONS · SPRAWL</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='578.76' data-duration='7.980' data-endtime='586.74'>
+          <div class='slash'></div>
+          <h1 class='headline'>THE KATY<br><span class='red'>OBEYED IT.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>SO WHAT DID $2.8 BILLION BUY?</div><div class='cardSub'>THE HONEST COUNTERPOINT</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='586.74' data-duration='42.740' data-endtime='629.48'>
+          <div class='slash'></div>
+          <h1 class='headline'>IT BUYS<br><span class='amber'>CAPACITY.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>MORE VEHICLES CAN PASS</div><div class='cardSub'>THAT PART IS REAL</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='629.48' data-duration='35.040' data-endtime='664.52'>
+          <div class='slash'></div>
+          <h1 class='headline'>CONGESTION IS<br><span class='red'>A RATIO.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>NOT A COUNT</div><div class='cardSub'>SPEED SETTLES BACK. CAPACITY STAYS.</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='664.52' data-duration='33.680' data-endtime='698.2'>
+          <div class='slash'></div>
+          <h1 class='headline'>ACCESS VS<br><span class='amber'>MOBILITY.</span></h1>
+          
+          <div class='module bars'><div class='barRow'><div class='barLabel'><span>ACCESS</span><b class=''>RISES</b></div><div class='barTrack'><div class='barFill' data-val='100'></div></div></div><div class='barRow'><div class='barLabel'><span>SPEED</span><b class=''>RETURNS</b></div><div class='barTrack'><div class='barFill' data-val='35'></div></div></div></div>
+          <aside class='card'><div class='cardTitle'>DESTINATIONS REACHABLE CAN RISE</div><div class='cardSub'>SPEED DOES NOT, FOR LONG</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='698.2' data-duration='36.300' data-endtime='734.5'>
+          <div class='slash'></div>
+          <h1 class='headline'>NOT A LAW<br><span class='amber'>OF PHYSICS.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>AN EMPIRICAL PATTERN</div><div class='cardSub'>METROPOLITAN INTERSTATE HIGHWAYS</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='734.5' data-duration='29.940' data-endtime='764.44'>
+          <div class='slash'></div>
+          <h1 class='headline'>PRICE THE<br><span class='amber'>SPACE.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>CONGESTION PRICING</div><div class='cardSub'>DEMAND MANAGED, NOT ENDLESSLY CHASED</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='764.44' data-duration='29.020' data-endtime='793.46'>
+          <div class='slash'></div>
+          <h1 class='headline'>LONDON<br><span class='amber'>2003.</span></h1>
+          <div class='metric'><span class='count' data-val='2003' data-dec='0' data-plain='1'>0</span><span class='metricSuffix'></span></div>
+          <div class='module bars'><div class='barRow'><div class='barLabel'><span>CONGESTION</span><b class=''>ABOUT -30%</b></div><div class='barTrack'><div class='barFill' data-val='70'></div></div></div><div class='barRow'><div class='barLabel'><span>TRAFFIC VOLUME</span><b class=''>ABOUT -15%</b></div><div class='barTrack'><div class='barFill' data-val='85'></div></div></div></div>
+          <aside class='card'><div class='cardTitle'>DAILY CHARGE, INITIALLY 5 POUNDS</div><div class='cardSub'>TRANSPORT FOR LONDON, FIRST YEAR</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='793.46' data-duration='34.100' data-endtime='827.56'>
+          <div class='slash'></div>
+          <h1 class='headline'>THE HONEST<br><span class='amber'>WEAKNESS.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>A CHARGE CAN BURDEN LOW INCOME DRIVERS</div><div class='cardSub'>DESIGN IT IN PUBLIC · DISCOUNTS · TRANSIT</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='827.56' data-duration='33.560' data-endtime='861.12'>
+          <div class='slash'></div>
+          <h1 class='headline'>TRANSIT'S<br><span class='amber'>REAL JOB.</span></h1>
+          
+          
+          <aside class='card'><div class='cardTitle'>MOVES MANY PEOPLE IN LITTLE SPACE</div><div class='cardSub'>LAND USE DECIDES THE DISTANCE</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='861.12' data-duration='28.880' data-endtime='890.0'>
+          <div class='slash'></div>
+          <h1 class='headline'>YOU CANNOT<br><span class='red'>PAVE YOUR WAY OUT.</span></h1>
+          <div class='metric'><span class='count' data-val='23' data-dec='0'>0</span><span class='metricSuffix'> LANES</span></div>
+          
+          <aside class='card'><div class='cardTitle'>$2.8 BILLION · 47 TO ABOUT 70 MINUTES</div><div class='cardSub'>AN EQUILIBRIUM, REBUILT AT LARGER SCALE</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+        <section class='phase' data-start='890.0' data-duration='15.000' data-endtime='905.0'>
+          <div class='slash'></div>
+          <h1 class='headline'>QUESTION THE<br><span class='amber'>NEXT WIDENING.</span></h1>
+          
+          <div class='module'><div class='subPill'>SUBSCRIBE</div></div>
+          <aside class='card'><div class='cardTitle'>IF THIS CHANGED HOW YOU SEE YOUR ROAD</div><div class='cardSub'>SUBSCRIBE</div></aside>
+          <svg class='leader' viewBox='0 0 300 180'><path class='draw' d='M8,158 L226,42'/><circle cx='238' cy='36' r='12'/><circle class='dot' cx='238' cy='36' r='4'/></svg>
+        </section>
+<div id="chrome"><svg id="glyph" viewBox="0 0 52 52"><rect x="2" y="2" width="48" height="48" fill="none" stroke="#ffb31a" stroke-width="4"/><path d="M18,2 V50 M34,2 V50 M2,18 H50 M2,34 H50" stroke="#ffb31a" stroke-width="3"/><path d="M2,50 L50,2" stroke="#ffffff" stroke-width="4"/></svg><div id="kicker">01 / THE STREET</div></div>
+<div id="railWrap"><div id="railTrack"></div><div id="railFill"></div><div class='railDot' style='top:0.0px'></div><div class='railDot' style='top:37.4px'></div><div class='railDot' style='top:74.9px'></div><div class='railDot' style='top:112.3px'></div><div class='railDot' style='top:149.8px'></div><div class='railDot' style='top:187.2px'></div><div class='railDot' style='top:224.7px'></div><div class='railDot' style='top:262.1px'></div><div class='railDot' style='top:299.6px'></div><div class='railDot' style='top:337.0px'></div><div class='railDot' style='top:374.4px'></div><div class='railDot' style='top:411.9px'></div><div class='railDot' style='top:449.3px'></div><div class='railDot' style='top:486.8px'></div><div class='railDot' style='top:524.2px'></div><div class='railDot' style='top:561.7px'></div><div class='railDot' style='top:599.1px'></div><div class='railDot' style='top:636.6px'></div><div class='railDot' style='top:674.0px'></div></div>
+<div id="railNum"><b>01</b> / 19</div><div id="wipe"></div>
+</div><script>
+const el=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const easeOut=k=>1-Math.pow(1-clamp(k,0,1),3);
+const easeInOut=k=>{k=clamp(k,0,1);return k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2};
+const BEATS=[{"start": 0, "end": 43.14, "kick": "01 / THE HOOK", "num": "01"}, {"start": 43.14, "end": 64.34, "kick": "02 / THE ROAD", "num": "02"}, {"start": 64.34, "end": 95.06, "kick": "03 / 2004 \u00b7 THE PROMISE", "num": "03"}, {"start": 95.06, "end": 129.9, "kick": "04 / A GROWING CITY", "num": "04"}, {"start": 129.9, "end": 162.58, "kick": "05 / 2008 \u00b7 THE BUILD", "num": "05"}, {"start": 162.58, "end": 191.82, "kick": "06 / COUNTING LANES", "num": "06"}, {"start": 191.82, "end": 225.24, "kick": "07 / 2011-2014 \u00b7 THE REVERSAL", "num": "07"}, {"start": 225.24, "end": 251.48, "kick": "08 / READ IT CAREFULLY", "num": "08"}, {"start": 251.48, "end": 257.82, "kick": "09 / WHERE FROM?", "num": "09"}, {"start": 257.82, "end": 363.54, "kick": "10 / 1992 \u00b7 TRIPLE CONVERGENCE", "num": "10"}, {"start": 363.54, "end": 392.9, "kick": "11 / 1990 \u00b7 PREDICTED", "num": "11"}, {"start": 392.9, "end": 478.06, "kick": "12 / 2011 \u00b7 THE LAW", "num": "12"}, {"start": 478.06, "end": 546.72, "kick": "13 / WHO FILLS IT", "num": "13"}, {"start": 546.72, "end": 586.74, "kick": "14 / WHY IT FILLS", "num": "14"}, {"start": 586.74, "end": 698.2, "kick": "15 / WHAT IT BUYS", "num": "15"}, {"start": 698.2, "end": 734.5, "kick": "16 / THE CAVEATS", "num": "16"}, {"start": 734.5, "end": 827.56, "kick": "17 / WHAT WORKS", "num": "17"}, {"start": 827.56, "end": 861.12, "kick": "18 / TRANSIT + LAND", "num": "18"}, {"start": 861.12, "end": 905.0, "kick": "19 / THE CLOSE", "num": "19"}];
+const panes=[...document.querySelectorAll('.pane')];
+const phases=[...document.querySelectorAll('.phase')];
+const route=el('routePath'), routeLen=route.getTotalLength();
+route.style.strokeDasharray=String(routeLen);
+document.querySelectorAll('.leader .draw, .leader path').forEach(n=>{try{const l=n.getTotalLength();n.dataset.len=l;n.style.strokeDasharray=l;n.style.strokeDashoffset=l}catch(e){}});
+let cur=-1;
+function fmt(v,dec,plain){return dec?v.toFixed(dec):(plain?String(Math.round(v)):Math.round(v).toLocaleString('en-US'))}
+function renderAt(t){
+ t=clamp(t,0,904.999);
+ let bi=0; for(let i=0;i<BEATS.length;i++) if(t>=BEATS[i].start) bi=i;
+ const beat=BEATS[bi];
+ if(bi!==cur){cur=bi;el('kicker').textContent=beat.kick;el('railNum').innerHTML='<b>'+beat.num+'</b> / 24';}
+ el('chrome').style.opacity=String(easeOut(t/.6));
+ panes.forEach((pane,i)=>{
+   const b=BEATS[i], fadeIn=i===0?1:clamp((t-b.start)/.45,0,1), fadeOut=i===BEATS.length-1?1:clamp((b.end-t)/.45,0,1);
+   const op=Math.min(fadeIn,fadeOut);
+   pane.style.opacity=String(op); pane.style.visibility=op<=.001?'hidden':'visible';
+   pane.style.transform='translateX('+(56*(1-easeOut(fadeIn))).toFixed(1)+'px)';
+   pane.style.zIndex=String(i===bi?5:1);
+   if(op>.001){
+     const k=clamp((t-b.start)/(b.end-b.start),0,1), dir=i%2?1:-1;
+     pane.querySelector('.photo').style.transform='translateX('+(dir*(42-84*k)).toFixed(1)+'px) translateY('+((i%3-1)*10*k).toFixed(1)+'px) scale(1.08)';
+   }
+ });
+ phases.forEach(ph=>{
+   const s=parseFloat(ph.dataset.start), e=parseFloat(ph.dataset.endtime);
+   const fadeIn=s===0?1:clamp((t-s)/.45,0,1), fadeOut=e>=905?1:clamp((e-t)/.45,0,1), op=Math.min(fadeIn,fadeOut);
+   ph.style.opacity=String(op); ph.style.visibility=op<=.001?'hidden':'visible';
+   ph.style.transform='translateY('+(28*(1-easeOut(fadeIn))).toFixed(1)+'px)';
+   if(op<=.001) return;
+   const lt=t-s, dur=Math.max(1,e-s), p=clamp(lt/dur,0,1);
+   const slash=ph.querySelector('.slash'); if(slash) slash.style.transform='skewX(-14deg) scaleY('+easeOut(lt/.6).toFixed(3)+')';
+   ph.querySelectorAll('.count').forEach(n=>{const v=parseFloat(n.dataset.val),d=parseInt(n.dataset.dec);n.textContent=fmt(v*easeOut(lt/Math.min(2.2,dur*.35)),d,n.dataset.plain)});
+   ph.querySelectorAll('.barFill').forEach((n,i)=>{n.style.width=(parseFloat(n.dataset.val)*easeOut((lt-.7-i*.35)/2.6)).toFixed(1)+'%'});
+   ph.querySelectorAll('.splitFed').forEach(n=>{n.style.width=(90*easeOut((lt-.7)/2.8)).toFixed(1)+'%'});
+   ph.querySelectorAll('.chip,.billRow').forEach((n,i)=>{const k=easeOut((lt-.65-i*.42)/.5);n.style.opacity=String(k);n.style.transform='translateX('+((1-k)*-64).toFixed(1)+'px)'});
+   const card=ph.querySelector('.card'); if(card){const k=easeOut((lt-1.05)/.55);card.style.opacity=String(k);card.style.transform='translateY('+((1-k)*30).toFixed(1)+'px)'}
+   const leader=ph.querySelector('.leader'); if(leader){leader.style.opacity=String(clamp((lt-1.0)/.4,0,1));const path=leader.querySelector('path');const len=parseFloat(path.dataset.len||0);if(len)path.style.strokeDashoffset=String(len*(1-clamp((lt-1.0)/.8,0,1)))}
+ });
+ el('gridlines').style.transform='translate('+((t*16)%120).toFixed(1)+'px,'+((t*8)%120).toFixed(1)+'px)';
+ route.style.strokeDashoffset=String(routeLen*(1-t/905));
+ el('scan').style.transform='translateX('+(((t*137)%2100)-90).toFixed(1)+'px)';
+ el('railFill').style.height=(t/905*100).toFixed(3)+'%';
+ document.querySelectorAll('.railDot').forEach((d,i)=>d.classList.toggle('on',t>=BEATS[i].start));
+ let wipeOp=0,wipeX=-420;
+ BEATS.slice(1).forEach(b=>{const k=(t-(b.start-.28))/.56;if(k>0&&k<1){wipeOp=Math.sin(k*Math.PI);wipeX=-420+easeInOut(k)*2760}});
+ const wipe=el('wipe');wipe.style.opacity=String(wipeOp*.85);wipe.style.transform='translateX('+wipeX.toFixed(1)+'px) skewX(-14deg)';
+}
+renderAt(0);
+window.addEventListener('hf-seek',e=>renderAt(e.detail.time));
+const tl=gsap.timeline({paused:true});window.__timelines=window.__timelines||{};window.__timelines['main']=tl;tl.seek(0);
+</script></body></html>
